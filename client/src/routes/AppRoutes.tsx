@@ -8,7 +8,10 @@ import { DashboardLayout } from "../layouts/DashboardLayout.tsx";
 // Pages
 import { Login } from "../pages/auth/Login.tsx";
 import { Home } from "../pages/public/Home.tsx";
-import { CreateCenter } from "../pages/auth/CreateCenter.tsx";
+import { SuperAdminDashboard } from "../pages/superadmin/SuperAdminDashboard.tsx";
+import { CentersPage } from "../pages/superadmin/CentersPage.tsx";
+import { CenterDetailPage } from "../pages/superadmin/CenterDetailPage.tsx";
+import { CreateCenterPage } from "../pages/superadmin/CreateCenterPage.tsx";
 import { Dashboard } from "../pages/dashboard/Dashboard.tsx";
 import { StudentsList } from "../pages/students/StudentsList.tsx";
 import { StudentDetail } from "../pages/students/StudentDetail.tsx";
@@ -54,6 +57,17 @@ const RoleRoute: React.FC<{ allowedRoles: string[] }> = ({ allowedRoles }) => {
   return <Outlet />;
 };
 
+// Center workspace: the super admin has no center and is sent back to the platform overview
+const CenterRoute: React.FC = () => {
+  const { user } = useAuth();
+  return user?.isSuperAdmin ? <Navigate to="/" replace /> : <Outlet />;
+};
+
+const SuperAdminRoute: React.FC = () => {
+  const { user } = useAuth();
+  return user?.isSuperAdmin ? <Outlet /> : <Navigate to="/access-denied" replace />;
+};
+
 // Public Only Route wrapper (for login / register)
 const PublicRoute: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -89,21 +103,31 @@ export const AppRoutes: React.FC = () => {
       {/* Protected Dashboard and SaaS routes */}
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/students" element={<StudentsList />} />
-          <Route path="/students/:id" element={<StudentDetail />} />
-          <Route path="/groups" element={<GroupsList />} />
-          <Route path="/groups/:id" element={<GroupDetail />} />
-          <Route path="/attendance" element={<AttendanceManager />} />
-          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/" element={user?.isSuperAdmin ? <SuperAdminDashboard /> : <Dashboard />} />
           <Route path="/settings" element={<CenterSettings />} />
-          <Route path="/super-admin/centers" element={user?.isSuperAdmin ? <CreateCenter /> : <Navigate to="/access-denied" replace />} />
 
-          {/* Admin / Manager Only routes */}
-          <Route element={<RoleRoute allowedRoles={["admin", "manager"]} />}>
-            <Route path="/teachers" element={<TeachersList />} />
-            <Route path="/payments" element={<PaymentsList />} />
-            <Route path="/reports" element={<ReportsPage />} />
+          {/* Platform owner */}
+          <Route element={<SuperAdminRoute />}>
+            <Route path="/super-admin/centers" element={<CentersPage />} />
+            <Route path="/super-admin/centers/new" element={<CreateCenterPage />} />
+            <Route path="/super-admin/centers/:id" element={<CenterDetailPage />} />
+          </Route>
+
+          {/* Center workspace */}
+          <Route element={<CenterRoute />}>
+            <Route path="/students" element={<StudentsList />} />
+            <Route path="/students/:id" element={<StudentDetail />} />
+            <Route path="/groups" element={<GroupsList />} />
+            <Route path="/groups/:id" element={<GroupDetail />} />
+            <Route path="/attendance" element={<AttendanceManager />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+
+            {/* Admin / Manager Only routes */}
+            <Route element={<RoleRoute allowedRoles={["admin", "manager"]} />}>
+              <Route path="/teachers" element={<TeachersList />} />
+              <Route path="/payments" element={<PaymentsList />} />
+              <Route path="/reports" element={<ReportsPage />} />
+            </Route>
           </Route>
         </Route>
       </Route>

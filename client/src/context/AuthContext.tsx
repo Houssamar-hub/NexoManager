@@ -44,6 +44,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         localStorage.setItem("nexomanager_user", JSON.stringify(res.data.user));
         if (res.data.center) {
           localStorage.setItem("nexomanager_center", JSON.stringify(res.data.center));
+        } else {
+          localStorage.removeItem("nexomanager_center");
         }
       }
     } catch (err) {
@@ -73,6 +75,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.setItem("nexomanager_user", JSON.stringify(newUser));
       if (newCenter) {
         localStorage.setItem("nexomanager_center", JSON.stringify(newCenter));
+      } else {
+        localStorage.removeItem("nexomanager_center");
       }
     }
   };

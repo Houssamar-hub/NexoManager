@@ -148,7 +148,7 @@ export const CenterSettings: React.FC = () => {
     }
   };
 
-  const isAdminOrManager = user?.role === "admin" || user?.role === "manager";
+  const isAdminOrManager = (user?.role === "admin" || user?.role === "manager") && !user?.isSuperAdmin;
 
   return (
     <div className="space-y-6 max-w-4xl">
@@ -158,7 +158,7 @@ export const CenterSettings: React.FC = () => {
           Paramètres & Profil
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-          Gérez l'identité de votre centre et vos identifiants de sécurité
+          Gérez vos informations et vos identifiants de sécurité
         </p>
       </div>
 
@@ -279,7 +279,7 @@ export const CenterSettings: React.FC = () => {
               Mon Profil Utilisateur
             </h3>
             <p className="text-xs text-slate-500">
-              Compte : {user?.email} ({user?.role})
+              Compte : {user?.email} ({user?.isSuperAdmin ? "super administrateur" : user?.role})
             </p>
           </div>
         </div>

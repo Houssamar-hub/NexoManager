@@ -15,6 +15,8 @@ import {
   X,
   ChevronDown,
   Check,
+  Building2,
+  PlusCircle,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.tsx";
 import { useNotifications } from "../context/NotificationContext.tsx";
@@ -31,9 +33,19 @@ export const DashboardLayout: React.FC = () => {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
 
+  const isSuperAdmin = !!user?.isSuperAdmin;
   const isAdminOrManager = user?.role === "admin" || user?.role === "manager";
 
-  const navigation = [
+  type NavItem = { name: string; href: string; icon: typeof Bell; badge?: number; exact?: boolean };
+
+  const superAdminNavigation: NavItem[] = [
+    { name: "Vue d'ensemble", href: "/", icon: LayoutDashboard },
+    { name: "Centres", href: "/super-admin/centers", icon: Building2, exact: true },
+    { name: "Nouveau centre", href: "/super-admin/centers/new", icon: PlusCircle, exact: true },
+    { name: "Paramètres", href: "/settings", icon: Settings },
+  ];
+
+  const centerNavigation: NavItem[] = [
     { name: "Tableau de bord", href: "/", icon: LayoutDashboard },
     { name: "Élèves", href: "/students", icon: Users },
     ...(isAdminOrManager
@@ -54,8 +66,22 @@ export const DashboardLayout: React.FC = () => {
       badge: unreadCount > 0 ? unreadCount : undefined,
     },
     { name: "Paramètres", href: "/settings", icon: Settings },
-    ...(user?.isSuperAdmin ? [{ name: "Super administration", href: "/super-admin/centers", icon: Layers }] : []),
   ];
+
+  const navigation = isSuperAdmin ? superAdminNavigation : centerNavigation;
+
+  const isItemActive = (item: NavItem) => {
+    if (item.href === "/") return location.pathname === "/";
+    if (item.exact) return location.pathname === item.href;
+    return location.pathname.startsWith(item.href);
+  };
+
+  const pageTitle = (() => {
+    const match = navigation.find(isItemActive);
+    if (match) return match.name;
+    if (isSuperAdmin && location.pathname.startsWith("/super-admin/centers/")) return "Fiche du centre";
+    return "Espace de Gestion";
+  })();
 
   const handleLogout = () => {
     logout();
@@ -79,7 +105,7 @@ export const DashboardLayout: React.FC = () => {
                 Nexo<span className="text-rose-600">Manager</span>
               </span>
               <span className="block text-[10px] uppercase font-bold tracking-widest text-slate-400">
-                {center?.name ? center.name.slice(0, 20) : "SaaS Éducatif"}
+                {isSuperAdmin ? "Super administration" : center?.name ? center.name.slice(0, 20) : "SaaS Éducatif"}
               </span>
             </div>
           </div>
@@ -88,10 +114,7 @@ export const DashboardLayout: React.FC = () => {
           <nav className="flex-1 px-4 py-2 space-y-1.5 overflow-y-auto">
             {navigation.map((item) => {
               const Icon = item.icon;
-              const isActive =
-                item.href === "/"
-                  ? location.pathname === "/"
-                  : location.pathname.startsWith(item.href);
+              const isActive = isItemActive(item);
 
               return (
                 <Link
@@ -128,17 +151,17 @@ export const DashboardLayout: React.FC = () => {
               <div className="flex items-center gap-2 mb-1.5">
                 <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
                 <span className="text-[10px] font-bold tracking-wider text-rose-300 uppercase">
-                  Multi-Tenant Actif
+                  {isSuperAdmin ? "Propriétaire de la plateforme" : "Multi-Tenant Actif"}
                 </span>
               </div>
               <p className="text-xs text-slate-200 font-medium mb-3 line-clamp-2">
-                {center?.name || "Centre Pédagogique"}
+                {isSuperAdmin ? "Vous gérez les centres de vos clients." : center?.name || "Centre Pédagogique"}
               </p>
               <Link
-                to="/settings"
+                to={isSuperAdmin ? "/super-admin/centers/new" : "/settings"}
                 className="block text-center w-full py-1.5 px-3 bg-white text-slate-900 text-xs font-bold rounded-xl hover:bg-slate-100 transition shadow-sm"
               >
-                Gérer le Centre
+                {isSuperAdmin ? "Créer un centre" : "Gérer le Centre"}
               </Link>
             </div>
           </div>
@@ -183,17 +206,12 @@ export const DashboardLayout: React.FC = () => {
             {/* Desktop Left: Current Page indicator */}
             <div className="hidden lg:flex min-w-0 items-center gap-2">
               <span className="text-xl font-bold text-slate-900">
-                {navigation.find(
-                  (n) =>
-                    n.href === "/"
-                      ? location.pathname === "/"
-                      : location.pathname.startsWith(n.href)
-                )?.name || "Espace de Gestion"}
+                {pageTitle}
               </span>
             </div>
 
             {/* Top Right: Search, Settings, Notifications, Profile chip */}
-            <GlobalSearch />
+            {isSuperAdmin ? <div className="hidden md:block flex-1" /> : <GlobalSearch />}
             <div className="ml-auto md:ml-0 flex items-center gap-1 xl:gap-3">
 
               {/* Settings quick link */}
@@ -206,6 +224,7 @@ export const DashboardLayout: React.FC = () => {
               </Link>
 
               {/* Notification Bell */}
+              {!isSuperAdmin && (
               <div className="sm:relative">
                 <button
                   onClick={() => setNotificationsOpen(!notificationsOpen)}
@@ -281,6 +300,7 @@ export const DashboardLayout: React.FC = () => {
                   </div>
                 )}
               </div>
+              )}
 
               {/* User Profile Chip (matches screenshot design) */}
               <div className="relative">
@@ -294,7 +314,9 @@ export const DashboardLayout: React.FC = () => {
                       {user?.fullName || "Utilisateur"}
                     </span>
                     <span className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wide">
-                      {user?.role === "admin"
+                      {isSuperAdmin
+                        ? "Super admin"
+                        : user?.role === "admin"
                         ? "Admin"
                         : user?.role === "manager"
                         ? "Responsable"
@@ -369,10 +391,7 @@ export const DashboardLayout: React.FC = () => {
             <nav className="flex-1 py-4 space-y-1 overflow-y-auto">
               {navigation.map((item) => {
                 const Icon = item.icon;
-                const isActive =
-                  item.href === "/"
-                    ? location.pathname === "/"
-                    : location.pathname.startsWith(item.href);
+                const isActive = isItemActive(item);
 
                 return (
                   <Link

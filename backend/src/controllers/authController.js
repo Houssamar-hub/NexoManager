@@ -122,19 +122,22 @@ export const login = async (req, res) => {
       });
     }
 
-    const center = user.center && await Center.findById(user.center);
-    if (!center) {
+    const center = user.center ? await Center.findById(user.center) : null;
+    const platformOwner = !user.center && isSuperAdmin(user);
+    if (!center && !platformOwner) {
       return res.status(403).json({
         success: false,
         message: "Centre associé introuvable.",
       });
     }
-    if (center.status === "inactive") {
+    if (center?.status === "inactive") {
       return res.status(403).json({
         success: false,
         message: "L'accès à ce centre a été suspendu.",
       });
     }
+
+    await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: new Date() } }).catch(() => {});
 
     return res.status(200).json({
       success: true,
@@ -175,7 +178,7 @@ export const login = async (req, res) => {
 export const getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
-    const center = req.center || (await Center.findById(req.user.center));
+    const center = req.center || (req.user.center ? await Center.findById(req.user.center) : null);
 
     return res.status(200).json({
       success: true,

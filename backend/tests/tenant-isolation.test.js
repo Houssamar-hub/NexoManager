@@ -141,3 +141,28 @@ test("teachers only list and open students from their own groups", async (t) => 
   assert.equal(res.statusCode, 404);
   assert.equal(findOne.mock.callCount(), 0);
 });
+
+test("the center-less super admin only reaches platform routes", async (t) => {
+  const ownerId = "000000000000000000000077";
+  t.mock.method(User, "findById", async (id) => ({ _id: { toString: () => String(id) }, role: "admin", status: "active", center: null }));
+  const previous = { secret: process.env.JWT_SECRET, owner: process.env.SUPER_ADMIN_USER_ID };
+  process.env.JWT_SECRET = "test-secret-for-isolated-unit-test";
+  process.env.SUPER_ADMIN_USER_ID = ownerId;
+  t.after(() => {
+    for (const [key, value] of [["JWT_SECRET", previous.secret], ["SUPER_ADMIN_USER_ID", previous.owner]]) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+  const run = async (userId, originalUrl) => {
+    const res = response();
+    let calledNext = false;
+    const token = jwt.sign({ id: userId }, process.env.JWT_SECRET);
+    await protect({ headers: { authorization: `Bearer ${token}` }, originalUrl }, res, () => { calledNext = true; });
+    return calledNext ? "next" : res.statusCode;
+  };
+  assert.equal(await run(ownerId, "/api/centers/overview"), "next");
+  assert.equal(await run(ownerId, "/api/auth/me"), "next");
+  assert.equal(await run(ownerId, "/api/students"), 403);
+  assert.equal(await run(ownerId, "/api/centers/me"), 403);
+  assert.equal(await run(studentA, "/api/centers"), 403);
+});

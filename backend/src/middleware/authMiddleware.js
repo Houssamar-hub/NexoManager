@@ -6,6 +6,8 @@ export const isSuperAdmin = (user) =>
   user?.role === "admin" && !!process.env.SUPER_ADMIN_USER_ID &&
   user._id.toString() === process.env.SUPER_ADMIN_USER_ID;
 
+const SUPER_ADMIN_PATHS = /^\/api\/(auth\/(me|password|profile|centers)|centers(?!\/me))(\/|\?|$)/;
+
 export const requireSuperAdmin = (req, res, next) => {
   if (!isSuperAdmin(req.user)) {
     return res.status(403).json({ success: false, message: "Accès réservé au super administrateur." });
@@ -69,6 +71,12 @@ export const protect = async (req, res, next) => {
     }
 
     if (!user.center) {
+      // The platform owner has no center and may only reach platform-level routes
+      if (isSuperAdmin(user) && SUPER_ADMIN_PATHS.test(req.originalUrl || "")) {
+        req.user = user;
+        req.center = null;
+        return next();
+      }
       return res.status(403).json({
         success: false,
         message: "Centre associé introuvable.",
