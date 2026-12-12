@@ -173,8 +173,8 @@ virgules), `CLIENT_URL`, `CRON_SECRET` et éventuellement `SUPER_ADMIN_USER_ID`.
 Laissez `VITE_API_URL` vide : le frontend appelle `/api` sur le même domaine.
 
 Dans MongoDB Atlas, autorisez l’accès réseau `0.0.0.0/0`, car les fonctions
-Vercel n’ont pas d’IP fixe. Chez le registraire, ajoutez les enregistrements DNS
-indiqués par Vercel (`A` pour `nexomanager.app`, `CNAME` pour `www`). Vercel
+Vercel n’ont pas d’IP fixe. Chez le registraire (name.com), ajoutez
+l’enregistrement DNS indiqué par Vercel (`A` pour `nexomanager.app`). Vercel
 fournit automatiquement le certificat HTTPS, obligatoire pour `.app`.
 
 ---
