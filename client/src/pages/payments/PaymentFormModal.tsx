@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Modal } from "../../components/common/Modal.tsx";
 import { PaymentRecord } from "../../types/index.ts";
 import api from "../../api/client.ts";
-import { formatCurrency } from "../../utils/format.ts";
+import { casablancaDateInput, formatCurrency } from "../../utils/format.ts";
 
 interface PaymentFormModalProps {
   isOpen: boolean;
@@ -25,10 +25,10 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
   const [paidAmount, setPaidAmount] = useState<number | "">(0);
   const [additionalAmount, setAdditionalAmount] = useState<number | "">("");
   const [dueDate, setDueDate] = useState(
-    new Date(Date.now() + 15 * 86400000).toISOString().split("T")[0]
+    casablancaDateInput(15)
   );
   const [paymentDate, setPaymentDate] = useState(
-    new Date().toISOString().split("T")[0]
+    casablancaDateInput()
   );
   const [paymentMethod, setPaymentMethod] = useState<
     "cash" | "bank_transfer" | "card" | "other"
@@ -43,7 +43,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
   useEffect(() => {
     if (isOpen && !paymentToEdit) {
       Promise.all([
-        api.get("/students?status=active&limit=150"),
+        api.get("/students?status=active&limit=1000"),
         api.get("/groups?status=active"),
       ]).then(([sRes, gRes]) => {
         if (sRes.data.success) setStudentsList(sRes.data.students || []);
@@ -74,7 +74,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
       );
       setPaymentDate(
         recordingPayment
-          ? new Date().toISOString().split("T")[0]
+          ? casablancaDateInput()
           : paymentToEdit.paymentDate
           ? new Date(paymentToEdit.paymentDate).toISOString().split("T")[0]
           : ""
@@ -87,9 +87,9 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
       setAmount("");
       setPaidAmount(0);
       setDueDate(
-        new Date(Date.now() + 15 * 86400000).toISOString().split("T")[0]
+        casablancaDateInput(15)
       );
-      setPaymentDate(new Date().toISOString().split("T")[0]);
+      setPaymentDate(casablancaDateInput());
       setPaymentMethod("cash");
       setDescription("");
     }

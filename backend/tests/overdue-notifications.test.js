@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import Payment from "../src/models/Payment.js";
 import Notification from "../src/models/Notification.js";
+import Group from "../src/models/Group.js";
 import { generateOverduePaymentNotifications } from "../src/services/notificationService.js";
 import { getCasablancaDateParts } from "../src/utils/casablancaDate.js";
 import {
@@ -85,6 +86,8 @@ test("reminders select unpaid past-due payments once per center and survive dele
 
 test("payment notifications are excluded from all teacher notification operations", async (t) => {
   const calls = [];
+  const teacherStudent = "000000000000000000000003";
+  t.mock.method(Group, "find", () => ({ select() { return this; }, lean: async () => [{ students: [teacherStudent] }] }));
   t.mock.method(Notification, "find", (filter) => {
     calls.push(filter);
     return { populate() { return this; }, sort() { return this; }, limit() { return this; }, lean: async () => [] };
@@ -96,7 +99,6 @@ test("payment notifications are excluded from all teacher notification operation
   });
   t.mock.method(Notification, "findOneAndUpdate", async (filter) => { calls.push(filter); return null; });
   t.mock.method(Notification, "updateMany", async (filter) => { calls.push(filter); return { modifiedCount: 0 }; });
-  t.mock.method(Notification, "findOneAndDelete", async (filter) => { calls.push(filter); return null; });
 
   const req = { user: { _id: id, center, role: "teacher" }, params: { id }, query: { type: "payment_overdue" } };
   await getNotifications(req, response());
@@ -108,8 +110,12 @@ test("payment notifications are excluded from all teacher notification operation
   for (const filter of calls) {
     assert.equal(filter.center, center);
     assert.deepEqual(filter.type, { $nin: ["payment_due", "payment_overdue"] });
+    assert.deepEqual(filter.hiddenFor, { $ne: id });
+    assert.deepEqual(filter.$and[0], {
+      $or: [{ type: { $ne: "absence" } }, { relatedStudent: { $in: [teacherStudent] } }],
+    });
   }
-  assert.deepEqual(calls[0].$and, [{ type: "payment_overdue" }]);
+  assert.deepEqual(calls[0].$and[1], { type: "payment_overdue" });
   const invalid = response();
   await getNotifications({ ...req, query: { type: ["general", "payment_overdue"] } }, invalid);
   assert.equal(invalid.statusCode, 400);
@@ -131,4 +137,29 @@ test("administrators and managers retain access to payment notifications", async
     assert.equal(filter.type, undefined);
     assert.deepEqual(filter.$and, [{ type: "payment_overdue" }]);
   }
+});
+
+test("center-wide notifications keep read state per user and teachers only hide them", async (t) => {
+  const other = "000000000000000000000009";
+  t.mock.method(Group, "find", () => ({ select() { return this; }, lean: async () => [] }));
+  t.mock.method(Notification, "find", () => ({
+    populate() { return this; }, sort() { return this; }, limit() { return this; },
+    lean: async () => [{ _id: "n1", recipient: null, isRead: false, readBy: [other], hiddenFor: [] }],
+  }));
+  t.mock.method(Notification, "countDocuments", async () => 1);
+  const res = response();
+  await getNotifications({ user: { _id: id, center, role: "admin" }, query: {} }, res);
+  assert.equal(res.body.notifications[0].isRead, false);
+  assert.equal(res.body.notifications[0].readBy, undefined);
+
+  const updates = [];
+  const deletes = [];
+  t.mock.method(Notification, "findOne", async () => ({ _id: "n1", recipient: null }));
+  t.mock.method(Notification, "updateOne", async (filter, update) => { updates.push(update); });
+  t.mock.method(Notification, "deleteOne", async (filter) => { deletes.push(filter); });
+  await deleteNotification({ user: { _id: id, center, role: "teacher" }, params: { id } }, response());
+  assert.deepEqual(updates, [{ $addToSet: { hiddenFor: id } }]);
+  assert.equal(deletes.length, 0);
+  await deleteNotification({ user: { _id: id, center, role: "manager" }, params: { id } }, response());
+  assert.equal(deletes.length, 1);
 });

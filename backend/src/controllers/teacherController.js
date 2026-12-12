@@ -217,8 +217,12 @@ export const updateTeacher = async (req, res) => {
     const updates = {};
     for (const key of Object.keys(req.body)) {
       if (allowedFields.includes(key)) {
-        updates[key] = req.body[key];
+        updates[key] = req.body[key] === null ? "" : req.body[key];
       }
+    }
+
+    if (req.body.password) {
+      updates.password = await bcrypt.hash(req.body.password, 12);
     }
 
     if (Object.keys(updates).length === 0) {

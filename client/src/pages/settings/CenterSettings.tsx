@@ -50,9 +50,9 @@ export const CenterSettings: React.FC = () => {
     try {
       const res = await api.patch("/centers/me", {
         name: centerName.trim(),
-        email: centerEmail.trim().toLowerCase() || undefined,
-        phone: centerPhone.trim() || undefined,
-        address: centerAddress.trim() || undefined,
+        email: centerEmail.trim().toLowerCase(),
+        phone: centerPhone.trim(),
+        address: centerAddress.trim(),
       });
 
       if (res.data.success) {
@@ -80,8 +80,8 @@ export const CenterSettings: React.FC = () => {
     try {
       const res = await api.put("/auth/profile", {
         fullName: fullName.trim(),
-        phone: userPhone.trim() || undefined,
-        specialization: specialization.trim() || undefined,
+        phone: userPhone.trim(),
+        specialization: specialization.trim(),
       });
 
       if (res.data.success) {

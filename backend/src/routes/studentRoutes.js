@@ -28,7 +28,7 @@ router
     createStudent
   );
 
-router.get("/:id/certificate", generateEnrollmentCertificate);
+router.get("/:id/certificate", authorize("admin", "manager"), generateEnrollmentCertificate);
 
 router
   .route("/:id")

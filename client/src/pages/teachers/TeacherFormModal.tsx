@@ -58,6 +58,10 @@ export const TeacherFormModal: React.FC<TeacherFormModalProps> = ({
       setError("Le mot de passe doit comporter au moins 8 caractères");
       return;
     }
+    if (teacherToEdit && password && password.length < 8) {
+      setError("Le nouveau mot de passe doit comporter au moins 8 caractères");
+      return;
+    }
 
     setLoading(true);
 
@@ -66,10 +70,11 @@ export const TeacherFormModal: React.FC<TeacherFormModalProps> = ({
         const payload: any = {
           fullName: fullName.trim(),
           email: email.trim().toLowerCase(),
-          phone: phone.trim() || undefined,
-          specialization: specialization.trim() || undefined,
+          phone: phone.trim(),
+          specialization: specialization.trim(),
           status,
         };
+        if (password) payload.password = password;
         await api.patch(`/teachers/${teacherToEdit.id || teacherToEdit._id}`, payload);
       } else {
         const payload = {

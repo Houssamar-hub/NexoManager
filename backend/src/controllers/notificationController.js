@@ -3,12 +3,41 @@ import Notification from "../models/Notification.js";
 import User from "../models/User.js";
 import Student from "../models/Student.js";
 import Payment from "../models/Payment.js";
+import Group from "../models/Group.js";
 
 const visibilityFilter = (user) => ({
   center: user.center,
   $or: [{ recipient: user._id }, { recipient: null }],
+  hiddenFor: { $ne: user._id },
   ...(user.role === "teacher" ? { type: { $nin: ["payment_due", "payment_overdue"] } } : {}),
 });
+
+const unreadCondition = (user) => ({ isRead: false, readBy: { $ne: user._id } });
+
+// Teachers only see absence alerts for students of their own groups
+const teacherScope = async (user) => {
+  if (user.role !== "teacher") return [];
+  const groups = await Group.find({ center: user.center, teacher: user._id }).select("students").lean();
+  const studentIds = groups.flatMap((group) => group.students || []);
+  return [{ $or: [{ type: { $ne: "absence" } }, { relatedStudent: { $in: studentIds } }] }];
+};
+
+const scopedFilter = async (user, extra = {}) => {
+  const filter = { ...visibilityFilter(user), ...extra };
+  const scope = await teacherScope(user);
+  if (scope.length > 0) filter.$and = [...(filter.$and || []), ...scope];
+  return filter;
+};
+
+const presentNotification = (notification, user) => {
+  if (!notification) return notification;
+  const plain = typeof notification.toObject === "function" ? notification.toObject() : notification;
+  const { readBy = [], hiddenFor, ...rest } = plain;
+  return {
+    ...rest,
+    isRead: Boolean(plain.isRead) || readBy.some((id) => id.toString() === user._id.toString()),
+  };
+};
 
 export const createNotification = async (req, res) => {
   try {
@@ -67,17 +96,22 @@ export const getNotifications = async (req, res) => {
   try {
     const { isRead, type } = req.query;
 
-    const filter = visibilityFilter(req.user);
-
-    if (isRead === "true") filter.isRead = true;
-    if (isRead === "false") filter.isRead = false;
     if (type !== undefined && typeof type !== "string") {
       return res.status(400).json({
         success: false,
         message: "Type de notification invalide",
       });
     }
-    if (type) filter.$and = [{ type }];
+
+    const filter = await scopedFilter(req.user);
+    if (type) filter.$and = [...(filter.$and || []), { type }];
+    if (isRead === "false") filter.$and = [...(filter.$and || []), unreadCondition(req.user)];
+    if (isRead === "true") {
+      filter.$and = [...(filter.$and || []), { $or: [{ isRead: true }, { readBy: req.user._id }] }];
+    }
+
+    const unreadFilter = await scopedFilter(req.user);
+    unreadFilter.$and = [...(unreadFilter.$and || []), unreadCondition(req.user)];
 
     const [notifications, unreadCount] = await Promise.all([
       Notification.find(filter)
@@ -86,17 +120,14 @@ export const getNotifications = async (req, res) => {
         .sort({ createdAt: -1 })
         .limit(100)
         .lean(),
-      Notification.countDocuments({
-        ...visibilityFilter(req.user),
-        isRead: false,
-      }),
+      Notification.countDocuments(unreadFilter),
     ]);
 
     return res.status(200).json({
       success: true,
       count: notifications.length,
       unreadCount,
-      notifications,
+      notifications: notifications.map((n) => presentNotification(n, req.user)),
     });
   } catch (error) {
     console.error("Get notifications error:", error);
@@ -116,10 +147,9 @@ export const getNotificationById = async (req, res) => {
       });
     }
 
-    const notification = await Notification.findOne({
-      _id: req.params.id,
-      ...visibilityFilter(req.user),
-    })
+    const notification = await Notification.findOne(
+      await scopedFilter(req.user, { _id: req.params.id })
+    )
       .populate("relatedStudent", "firstName lastName registrationNumber")
       .populate("relatedPayment", "amount paidAmount status dueDate");
 
@@ -132,7 +162,7 @@ export const getNotificationById = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      notification,
+      notification: presentNotification(notification, req.user),
     });
   } catch (error) {
     console.error("Get notification error:", error);
@@ -153,16 +183,8 @@ export const markNotificationAsRead = async (req, res) => {
     }
 
     const notification = await Notification.findOneAndUpdate(
-      {
-        _id: req.params.id,
-        ...visibilityFilter(req.user),
-      },
-      {
-        $set: {
-          isRead: true,
-          readAt: new Date(),
-        },
-      },
+      await scopedFilter(req.user, { _id: req.params.id }),
+      { $addToSet: { readBy: req.user._id } },
       { new: true }
     );
 
@@ -176,7 +198,7 @@ export const markNotificationAsRead = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Notification marquée comme lue",
-      notification,
+      notification: presentNotification(notification, req.user),
     });
   } catch (error) {
     console.error("Mark read error:", error);
@@ -189,18 +211,11 @@ export const markNotificationAsRead = async (req, res) => {
 
 export const markAllNotificationsAsRead = async (req, res) => {
   try {
-    const result = await Notification.updateMany(
-      {
-        ...visibilityFilter(req.user),
-        isRead: false,
-      },
-      {
-        $set: {
-          isRead: true,
-          readAt: new Date(),
-        },
-      }
-    );
+    const filter = await scopedFilter(req.user);
+    filter.$and = [...(filter.$and || []), unreadCondition(req.user)];
+    const result = await Notification.updateMany(filter, {
+      $addToSet: { readBy: req.user._id },
+    });
 
     return res.status(200).json({
       success: true,
@@ -225,16 +240,26 @@ export const deleteNotification = async (req, res) => {
       });
     }
 
-    const notification = await Notification.findOneAndDelete({
-      _id: req.params.id,
-      ...visibilityFilter(req.user),
-    });
+    const notification = await Notification.findOne(
+      await scopedFilter(req.user, { _id: req.params.id })
+    );
 
     if (!notification) {
       return res.status(404).json({
         success: false,
         message: "Notification introuvable",
       });
+    }
+
+    const isPersonal = notification.recipient?.toString() === req.user._id.toString();
+    if (isPersonal || ["admin", "manager"].includes(req.user.role)) {
+      await Notification.deleteOne({ _id: notification._id, center: req.user.center });
+    } else {
+      // Teachers only hide center-wide notifications for themselves
+      await Notification.updateOne(
+        { _id: notification._id, center: req.user.center },
+        { $addToSet: { hiddenFor: req.user._id } }
+      );
     }
 
     return res.status(200).json({

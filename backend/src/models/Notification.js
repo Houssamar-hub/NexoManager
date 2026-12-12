@@ -67,6 +67,19 @@ const notificationSchema = new mongoose.Schema(
       default: false,
     },
 
+    // Per-user state for notifications shared with the whole center (recipient: null)
+    readBy: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: "User",
+      default: [],
+    },
+
+    hiddenFor: {
+      type: [mongoose.Schema.Types.ObjectId],
+      ref: "User",
+      default: [],
+    },
+
     readAt: {
       type: Date,
       default: null,

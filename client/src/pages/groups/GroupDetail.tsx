@@ -52,6 +52,7 @@ export const GroupDetail: React.FC = () => {
 
   // Remove student confirmation
   const [removingStudent, setRemovingStudent] = useState<any | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isRemoving, setIsRemoving] = useState<boolean>(false);
 
   const fetchGroup = useCallback(async () => {
@@ -80,7 +81,7 @@ export const GroupDetail: React.FC = () => {
     setAddStudentModalOpen(true);
 
     try {
-      const res = await api.get("/students?status=active&limit=100");
+      const res = await api.get("/students?status=active&limit=1000");
       if (res.data.success) {
         const enrolledIds = new Set(
           (group?.students || []).map((s: any) => s._id || s.id)
@@ -119,6 +120,7 @@ export const GroupDetail: React.FC = () => {
 
   const handleRemoveStudent = async () => {
     if (!removingStudent) return;
+    setActionError(null);
     setIsRemoving(true);
 
     try {
@@ -127,8 +129,9 @@ export const GroupDetail: React.FC = () => {
       });
       setRemovingStudent(null);
       fetchGroup();
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to remove student:", err);
+      setActionError(err.response?.data?.message || "Impossible de retirer cet élève du groupe.");
     } finally {
       setIsRemoving(false);
     }
@@ -426,13 +429,14 @@ export const GroupDetail: React.FC = () => {
       {/* Remove Student Confirmation */}
       <ConfirmDialog
         isOpen={!!removingStudent}
-        onClose={() => setRemovingStudent(null)}
+        onClose={() => { setRemovingStudent(null); setActionError(null); }}
         onConfirm={handleRemoveStudent}
         title="Retirer l'élève du groupe"
         message={`Voulez-vous retirer ${removingStudent?.firstName} ${removingStudent?.lastName} de ce groupe ?`}
         confirmLabel="Retirer"
         isDangerous={true}
         isLoading={isRemoving}
+        error={actionError}
       />
 
       {/* Edit Group Modal */}

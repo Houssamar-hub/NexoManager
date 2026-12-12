@@ -146,3 +146,12 @@ test("student and payment filters work against MongoDB without writing data", { 
     await connection.close();
   }
 });
+
+test("a payment due today is not overdue until the day ends in Casablanca", () => {
+  const due = new Date("2026-07-02T00:00:00Z");
+  assert.equal(calculatePaymentStatus(100, 0, due, new Date("2026-07-02T21:00:00Z")), "pending");
+  assert.equal(calculatePaymentStatus(100, 40, due, new Date("2026-07-02T21:00:00Z")), "partial");
+  assert.equal(calculatePaymentStatus(100, 0, due, new Date("2026-07-02T23:30:00Z")), "overdue");
+  const filter = applyPaymentStatusFilter({}, "overdue", new Date("2026-07-02T21:00:00Z"));
+  assert.deepEqual(filter.$and, [{ dueDate: { $lt: due } }]);
+});

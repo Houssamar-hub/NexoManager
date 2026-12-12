@@ -60,8 +60,9 @@ export const protect = async (req, res, next) => {
       });
     }
 
+    // 401 makes the client end the session; the login form then explains why
     if (user.status === "inactive") {
-      return res.status(403).json({
+      return res.status(401).json({
         success: false,
         message: "Votre compte est désactivé. Veuillez contacter votre administrateur.",
       });
@@ -82,7 +83,7 @@ export const protect = async (req, res, next) => {
       });
     }
     if (center.status === "inactive") {
-      return res.status(403).json({
+      return res.status(401).json({
         success: false,
         message: "L'accès à ce centre a été suspendu.",
       });

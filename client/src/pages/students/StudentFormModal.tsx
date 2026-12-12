@@ -75,19 +75,33 @@ export const StudentFormModal: React.FC<StudentFormModalProps> = ({
 
     setLoading(true);
 
-    const payload = {
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      dateOfBirth: dateOfBirth || undefined,
-      gender: gender || undefined,
-      schoolLevel: schoolLevel.trim() || undefined,
-      registrationNumber: registrationNumber.trim() || undefined,
-      parentName: parentName.trim() || undefined,
-      parentPhone: parentPhone.trim() || undefined,
-      parentEmail: parentEmail.trim().toLowerCase() || undefined,
-      notes: notes.trim() || undefined,
-      status: studentToEdit ? status : "active",
-    };
+    const payload = studentToEdit
+      ? {
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          dateOfBirth: dateOfBirth || null,
+          gender: gender || null,
+          schoolLevel: schoolLevel.trim(),
+          registrationNumber: registrationNumber.trim(),
+          parentName: parentName.trim(),
+          parentPhone: parentPhone.trim(),
+          parentEmail: parentEmail.trim().toLowerCase(),
+          notes: notes.trim(),
+          status,
+        }
+      : {
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          dateOfBirth: dateOfBirth || undefined,
+          gender: gender || undefined,
+          schoolLevel: schoolLevel.trim() || undefined,
+          registrationNumber: registrationNumber.trim() || undefined,
+          parentName: parentName.trim() || undefined,
+          parentPhone: parentPhone.trim() || undefined,
+          parentEmail: parentEmail.trim().toLowerCase() || undefined,
+          notes: notes.trim() || undefined,
+          status: "active",
+        };
 
     try {
       if (studentToEdit) {

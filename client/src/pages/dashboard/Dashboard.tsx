@@ -41,7 +41,7 @@ import { DashboardData } from "../../types/index.ts";
 import { KpiCard } from "../../components/common/KpiCard.tsx";
 import { LoadingSpinner } from "../../components/common/LoadingSpinner.tsx";
 import { Badge } from "../../components/common/Badge.tsx";
-import { formatCurrency, formatDate } from "../../utils/format.ts";
+import { casablancaDateInput, formatCurrency, formatDate } from "../../utils/format.ts";
 import { useAuth } from "../../context/AuthContext.tsx";
 import { TeacherDashboard } from "./TeacherDashboard.tsx";
 
@@ -57,7 +57,7 @@ const AdminDashboard: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<string>("");
   const [sessionDate, setSessionDate] = useState<string>(
-    new Date().toISOString().split("T")[0]
+    casablancaDateInput()
   );
   const navigate = useNavigate();
 
@@ -392,7 +392,9 @@ const AdminDashboard: React.FC = () => {
                           {formatDate(p.paymentDate || p.createdAt)}
                         </td>
                         <td className="py-3.5 font-bold text-slate-900 whitespace-nowrap">
-                          {p.student ? `${p.student.firstName} ${p.student.lastName}` : "Élève"}
+                          {p.student?.fullName ||
+                            [p.student?.firstName, p.student?.lastName].filter(Boolean).join(" ") ||
+                            "Élève"}
                         </td>
                         <td className="py-3.5 text-slate-600 whitespace-nowrap">
                           {p.group?.name || "Cours standard"}
@@ -407,6 +409,8 @@ const AdminDashboard: React.FC = () => {
                                 ? "bg-slate-900 text-white"
                                 : p.status === "overdue"
                                 ? "bg-rose-50 text-rose-600"
+                                : p.status === "partial"
+                                ? "bg-sky-50 text-sky-700"
                                 : "bg-amber-50 text-amber-700"
                             }`}
                           >
@@ -414,6 +418,8 @@ const AdminDashboard: React.FC = () => {
                               ? "Payé"
                               : p.status === "overdue"
                               ? "En retard"
+                              : p.status === "partial"
+                              ? "Partiel"
                               : "En attente"}
                           </span>
                         </td>

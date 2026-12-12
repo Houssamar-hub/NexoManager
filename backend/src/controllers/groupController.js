@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 import Group from "../models/Group.js";
 import Student from "../models/Student.js";
 import User from "../models/User.js";
+import Payment from "../models/Payment.js";
+import Attendance from "../models/Attendance.js";
 
 export const createGroup = async (req, res) => {
   try {
@@ -241,12 +243,12 @@ export const updateGroup = async (req, res) => {
     if (name !== undefined) group.name = name.trim();
     if (subject !== undefined) group.subject = subject.trim();
     if (schoolLevel !== undefined) group.schoolLevel = schoolLevel.trim();
-    if (description !== undefined) group.description = description.trim();
+    if (description !== undefined) group.description = (description ?? "").trim();
 
     if (teacher !== undefined) {
       if (teacher === null || teacher === "") {
         group.teacher = undefined;
-      } else {
+      } else if (group.teacher?.toString() !== String(teacher)) {
         if (!mongoose.isValidObjectId(teacher)) {
           return res.status(400).json({
             success: false,
@@ -438,10 +440,20 @@ export const deleteGroup = async (req, res) => {
       });
     }
 
-    const group = await Group.findOneAndDelete({
-      _id: req.params.id,
-      center: req.user.center,
-    });
+    const filter = { _id: req.params.id, center: req.user.center };
+    const [hasPayments, hasAttendance] = await Promise.all([
+      Payment.exists({ center: req.user.center, group: req.params.id }),
+      Attendance.exists({ center: req.user.center, group: req.params.id }),
+    ]);
+    if (hasPayments || hasAttendance) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "Ce groupe possède un historique de paiements ou de présences. Désactivez-le au lieu de le supprimer.",
+      });
+    }
+
+    const group = await Group.findOneAndDelete(filter);
 
     if (!group) {
       return res.status(404).json({

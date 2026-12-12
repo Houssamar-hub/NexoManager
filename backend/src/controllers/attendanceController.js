@@ -224,7 +224,7 @@ export const recordBulkAttendance = async (req, res) => {
           {
             $set: {
               status: record.status,
-              notes: record.notes,
+              notes: record.notes || "",
               recordedBy: req.user._id,
             },
           },

@@ -52,6 +52,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [isAuthenticated, fetchNotifications]);
 
   const markAsRead = async (id: string) => {
+    const target = notifications.find((n) => n._id === id);
+    if (target?.isRead) return;
     try {
       const res = await api.patch(`/notifications/${id}/read`);
       if (res.data.success) {
@@ -81,13 +83,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({
     try {
       const res = await api.delete(`/notifications/${id}`);
       if (res.data.success) {
-        setNotifications((prev) => {
-          const target = prev.find((n) => n._id === id);
-          if (target && !target.isRead) {
-            setUnreadCount((c) => Math.max(0, c - 1));
-          }
-          return prev.filter((n) => n._id !== id);
-        });
+        const target = notifications.find((n) => n._id === id);
+        if (target && !target.isRead) {
+          setUnreadCount((c) => Math.max(0, c - 1));
+        }
+        setNotifications((prev) => prev.filter((n) => n._id !== id));
       }
     } catch (err) {
       console.error("Failed to delete notification:", err);

@@ -244,9 +244,11 @@ export const updateProfile = async (req, res) => {
     const { fullName, phone, specialization } = req.body;
 
     const updates = {};
-    if (fullName) updates.fullName = fullName.trim();
-    if (phone !== undefined) updates.phone = phone.trim();
-    if (specialization !== undefined) updates.specialization = specialization.trim();
+    if (typeof fullName === "string" && fullName.trim()) updates.fullName = fullName.trim();
+    if (phone !== undefined) updates.phone = typeof phone === "string" ? phone.trim() : "";
+    if (specialization !== undefined) {
+      updates.specialization = typeof specialization === "string" ? specialization.trim() : "";
+    }
 
     const user = await User.findByIdAndUpdate(
       req.user._id,

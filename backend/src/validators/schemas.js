@@ -65,7 +65,7 @@ export const updateStudentSchema = Joi.object({
   firstName: Joi.string().trim().min(1).max(100).optional(),
   lastName: Joi.string().trim().min(1).max(100).optional(),
   dateOfBirth: Joi.date().iso().max("now").allow(null, "").optional(),
-  gender: Joi.string().valid("male", "female").optional(),
+  gender: Joi.string().valid("male", "female").allow(null, "").optional(),
   parentName: Joi.string().trim().allow("", null).optional(),
   parentPhone: Joi.string().trim().allow("", null).optional(),
   parentEmail: Joi.string().trim().email().lowercase().allow("", null).optional(),
@@ -95,6 +95,9 @@ export const createTeacherSchema = Joi.object({
 export const updateTeacherSchema = Joi.object({
   fullName: Joi.string().trim().min(2).max(100).optional(),
   email: Joi.string().trim().email().lowercase().optional(),
+  password: Joi.string().min(8).max(128).optional().messages({
+    "string.min": "Le mot de passe doit comporter au moins 8 caractères",
+  }),
   phone: Joi.string().trim().allow("", null).optional(),
   specialization: Joi.string().trim().allow("", null).optional(),
   status: Joi.string().valid("active", "inactive").optional(),

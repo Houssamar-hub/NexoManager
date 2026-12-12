@@ -13,7 +13,6 @@ import {
   TrendingUp,
   Edit2,
   Trash2,
-  ArrowUpRight,
   ArrowDownRight,
   Calendar,
   Printer,
@@ -56,6 +55,7 @@ export const PaymentsList: React.FC = () => {
   const [formModalOpen, setFormModalOpen] = useState<boolean>(false);
   const [editingPayment, setEditingPayment] = useState<PaymentRecord | null>(null);
   const [deletingPayment, setDeletingPayment] = useState<PaymentRecord | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   useEffect(() => {
@@ -117,14 +117,16 @@ export const PaymentsList: React.FC = () => {
 
   const handleDelete = async () => {
     if (!deletingPayment) return;
+    setActionError(null);
     setIsDeleting(true);
 
     try {
       await api.delete(`/payments/${deletingPayment._id || deletingPayment.id}`);
       setDeletingPayment(null);
       fetchPayments();
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to delete payment:", err);
+      setActionError(err.response?.data?.message || "Impossible de supprimer ce paiement.");
     } finally {
       setIsDeleting(false);
     }
@@ -270,10 +272,6 @@ export const PaymentsList: React.FC = () => {
               <p className="text-xs text-slate-400 mt-1">
                 Taux de recouvrement : <span className="font-bold text-slate-800">{stats.collectionRate}%</span>
               </p>
-            </div>
-            <div className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-600">
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              <span>+2.71%</span>
             </div>
           </div>
 
@@ -562,13 +560,14 @@ export const PaymentsList: React.FC = () => {
       {/* Delete Confirmation */}
       <ConfirmDialog
         isOpen={!!deletingPayment}
-        onClose={() => setDeletingPayment(null)}
+        onClose={() => { setDeletingPayment(null); setActionError(null); }}
         onConfirm={handleDelete}
         title="Supprimer la facture"
         message="Êtes-vous sûr de vouloir supprimer définitivement cette écriture de paiement ?"
         confirmLabel="Supprimer"
         isDangerous={true}
         isLoading={isDeleting}
+        error={actionError}
       />
     </div>
   );

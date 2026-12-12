@@ -30,6 +30,7 @@ export const TeachersList: React.FC = () => {
   const [formModalOpen, setFormModalOpen] = useState<boolean>(false);
   const [editingTeacher, setEditingTeacher] = useState<User | null>(null);
   const [toggleTeacher, setToggleTeacher] = useState<any | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isToggling, setIsToggling] = useState<boolean>(false);
 
   const fetchTeachers = useCallback(async () => {
@@ -65,14 +66,16 @@ export const TeachersList: React.FC = () => {
 
   const handleToggleStatus = async () => {
     if (!toggleTeacher) return;
+    setActionError(null);
     setIsToggling(true);
 
     try {
       await api.delete(`/teachers/${toggleTeacher.id || toggleTeacher._id}`);
       setToggleTeacher(null);
       fetchTeachers();
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to toggle teacher status:", err);
+      setActionError(err.response?.data?.message || "Impossible de modifier le statut du professeur.");
     } finally {
       setIsToggling(false);
     }
@@ -267,7 +270,7 @@ export const TeachersList: React.FC = () => {
       {/* Toggle Status Confirmation Dialog */}
       <ConfirmDialog
         isOpen={!!toggleTeacher}
-        onClose={() => setToggleTeacher(null)}
+        onClose={() => { setToggleTeacher(null); setActionError(null); }}
         onConfirm={handleToggleStatus}
         title={
           toggleTeacher?.status === "active"
@@ -282,6 +285,7 @@ export const TeachersList: React.FC = () => {
         }
         isDangerous={toggleTeacher?.status === "active"}
         isLoading={isToggling}
+        error={actionError}
       />
     </div>
   );

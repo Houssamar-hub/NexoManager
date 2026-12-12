@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 
@@ -26,14 +27,14 @@ const getDateRange = (query, field = "date") => {
   const { date, startDate, endDate } = query;
 
   if (date && (startDate || endDate)) {
-    throw new Error(
+    throw badRequest(
       `Utilisez ${field} ou startDate/endDate, pas les deux.`
     );
   }
 
   if (date) {
     if (!isValidDate(date)) {
-      throw new Error(`${field} doit être une date valide au format YYYY-MM-DD.`);
+      throw badRequest(`${field} doit être une date valide au format YYYY-MM-DD.`);
     }
 
     const start = new Date(`${date}T00:00:00.000Z`);
@@ -48,13 +49,13 @@ const getDateRange = (query, field = "date") => {
       (startDate && !isValidDate(startDate)) ||
       (endDate && !isValidDate(endDate))
     ) {
-      throw new Error(
+      throw badRequest(
         "startDate et endDate doivent être au format YYYY-MM-DD."
       );
     }
 
     if (startDate && endDate && startDate > endDate) {
-      throw new Error("startDate doit être antérieure ou égale à endDate.");
+      throw badRequest("startDate doit être antérieure ou égale à endDate.");
     }
 
     const range = {};
@@ -78,7 +79,7 @@ const getDateRange = (query, field = "date") => {
 const getStudentFilter = (query, center) => {
   if (query.status) {
     if (!STUDENT_STATUSES.includes(query.status)) {
-      throw new Error("Statut étudiant invalide.");
+      throw badRequest("Statut étudiant invalide.");
     }
   }
   return buildStudentFilter({ ...query, center });
@@ -89,12 +90,13 @@ const getAttendanceFilter = (query, center) => {
 
   if (query.status) {
     if (!ATTENDANCE_STATUSES.includes(query.status)) {
-      throw new Error("Statut de présence invalide.");
+      throw badRequest("Statut de présence invalide.");
     }
 
     filter.status = query.status;
   }
 
+  assertObjectIds(query);
   if (query.group) filter.group = query.group;
   if (query.student) filter.student = query.student;
 
@@ -109,13 +111,14 @@ const getAttendanceFilter = (query, center) => {
 
 const getPaymentFilter = (query, center) => {
   const filter = { center };
+  assertObjectIds(query);
 
   if (query.student) filter.student = query.student;
   if (query.group) filter.group = query.group;
 
   if (query.status) {
     if (!PAYMENT_STATUSES.includes(query.status)) {
-      throw new Error("Statut de paiement invalide.");
+      throw badRequest("Statut de paiement invalide.");
     }
 
     applyPaymentStatusFilter(filter, query.status);
@@ -136,8 +139,18 @@ const getPaymentFilter = (query, center) => {
   return filter;
 };
 
+const badRequest = (message) => Object.assign(new Error(message), { statusCode: 400 });
+
+const assertObjectIds = (query) => {
+  for (const key of ["group", "student"]) {
+    if (query[key] && !mongoose.isValidObjectId(query[key])) {
+      throw badRequest("Identifiant de filtre invalide.");
+    }
+  }
+};
+
 const handleFilterError = (error, res) => {
-  if (error.message) {
+  if (error.statusCode === 400) {
     return res.status(400).json({
       success: false,
       message: error.message,

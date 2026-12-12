@@ -7,7 +7,7 @@ import Attendance from "../models/Attendance.js";
 import Payment from "../models/Payment.js";
 import Notification from "../models/Notification.js";
 import { calculatePaymentStatus } from "../utils/paymentFilter.js";
-import { getCasablancaDateParts, TIME_ZONE } from "../utils/casablancaDate.js";
+import { getCasablancaDateParts, getOverdueCutoff, TIME_ZONE } from "../utils/casablancaDate.js";
 
 const ATTENDANCE_STATUSES = [
   "present",
@@ -259,7 +259,7 @@ const getDashboardStatistics = async (req, res) => {
         {
           $match: {
             center: centerId,
-            dueDate: { $lt: now },
+            dueDate: { $lt: getOverdueCutoff(now) },
             $expr: {
               $lt: ["$paidAmount", "$amount"],
             },

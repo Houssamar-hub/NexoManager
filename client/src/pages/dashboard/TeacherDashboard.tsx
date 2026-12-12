@@ -7,6 +7,7 @@ import { Group } from "../../types/index.ts";
 import { KpiCard } from "../../components/common/KpiCard.tsx";
 import { LoadingSpinner } from "../../components/common/LoadingSpinner.tsx";
 import { EmptyState } from "../../components/common/EmptyState.tsx";
+import { casablancaDateInput } from "../../utils/format.ts";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAY_LABELS: Record<string, string> = {
@@ -71,7 +72,8 @@ export const TeacherDashboard: React.FC = () => {
     );
   }
 
-  const today = DAYS[new Date().getDay()];
+  const todayDate = casablancaDateInput();
+  const today = DAYS[new Date(`${todayDate}T12:00:00Z`).getUTCDay()];
   const totalStudents = groups.reduce(
     (sum, g) => sum + (g.enrolledCount ?? g.students?.length ?? 0),
     0
@@ -125,7 +127,7 @@ export const TeacherDashboard: React.FC = () => {
                   </p>
                 </div>
                 <Link
-                  to={`/attendance?group=${group._id}&date=${new Date().toISOString().split("T")[0]}`}
+                  to={`/attendance?group=${group._id}&date=${todayDate}&time=${encodeURIComponent(slot.startTime)}`}
                   className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-sm"
                 >
                   Faire l'appel

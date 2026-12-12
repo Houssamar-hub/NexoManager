@@ -44,6 +44,7 @@ export const GroupsList: React.FC = () => {
   const [formModalOpen, setFormModalOpen] = useState<boolean>(false);
   const [editingGroup, setEditingGroup] = useState<Group | null>(null);
   const [deletingGroup, setDeletingGroup] = useState<Group | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   const fetchGroups = useCallback(async () => {
@@ -79,14 +80,16 @@ export const GroupsList: React.FC = () => {
 
   const handleDelete = async () => {
     if (!deletingGroup) return;
+    setActionError(null);
     setIsDeleting(true);
 
     try {
       await api.delete(`/groups/${deletingGroup._id || deletingGroup.id}`);
       setDeletingGroup(null);
       fetchGroups();
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to delete group:", err);
+      setActionError(err.response?.data?.message || "Impossible de supprimer ce groupe.");
     } finally {
       setIsDeleting(false);
     }
@@ -332,13 +335,14 @@ export const GroupsList: React.FC = () => {
       {/* Delete Confirmation */}
       <ConfirmDialog
         isOpen={!!deletingGroup}
-        onClose={() => setDeletingGroup(null)}
+        onClose={() => { setDeletingGroup(null); setActionError(null); }}
         onConfirm={handleDelete}
         title="Supprimer le groupe"
         message={`Êtes-vous sûr de vouloir supprimer définitivement le groupe '${deletingGroup?.name}' ?`}
         confirmLabel="Supprimer"
         isDangerous={true}
         isLoading={isDeleting}
+        error={actionError}
       />
     </div>
   );

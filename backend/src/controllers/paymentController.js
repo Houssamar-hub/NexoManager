@@ -5,6 +5,7 @@ import Student from "../models/Student.js";
 import Group from "../models/Group.js";
 import Center from "../models/Center.js";
 import { applyPaymentStatusFilter, calculatePaymentStatus } from "../utils/paymentFilter.js";
+import { getOverdueCutoff } from "../utils/casablancaDate.js";
 
 export const createPayment = async (req, res) => {
   try {
@@ -169,7 +170,7 @@ export const getPayments = async (req, res) => {
     }
 
     const pageNum = parseInt(page, 10) > 0 ? parseInt(page, 10) : 1;
-    const limitNum = parseInt(limit, 10) > 0 ? parseInt(limit, 10) : 50;
+    const limitNum = parseInt(limit, 10) > 0 ? Math.min(parseInt(limit, 10), 1000) : 50;
     const skip = (pageNum - 1) * limitNum;
 
     const [total, payments] = await Promise.all([
@@ -442,7 +443,7 @@ export const getPaymentStatistics = async (req, res) => {
       "amount paidAmount dueDate status"
     );
 
-    const now = new Date();
+    const overdueCutoff = getOverdueCutoff();
 
     let totalAmount = 0;
     let totalPaid = 0;
@@ -464,7 +465,7 @@ export const getPaymentStatistics = async (req, res) => {
 
       if (remaining === 0) {
         paidCount++;
-      } else if (p.dueDate < now) {
+      } else if (p.dueDate < overdueCutoff) {
         overdueCount++;
         overdueAmount += remaining;
       } else if (paid > 0) {

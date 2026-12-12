@@ -12,6 +12,7 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   isDangerous?: boolean;
   isLoading?: boolean;
+  error?: string | null;
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -24,6 +25,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   cancelLabel = "Annuler",
   isDangerous = false,
   isLoading = false,
+  error,
 }) => {
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={title} maxWidth="md">
@@ -37,6 +39,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
         </div>
         <div>
           <p className="text-sm text-slate-600 leading-relaxed">{message}</p>
+          {error && (
+            <p role="alert" className="mt-3 p-2.5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg">
+              {error}
+            </p>
+          )}
         </div>
       </div>
 

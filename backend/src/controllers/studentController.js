@@ -7,6 +7,13 @@ import Payment from "../models/Payment.js";
 import Center from "../models/Center.js";
 import { buildStudentFilter } from "../utils/studentFilter.js";
 
+// Teachers only access students enrolled in one of their groups
+const teacherStudentIds = async (user) => {
+  if (user.role !== "teacher") return null;
+  const groups = await Group.find({ center: user.center, teacher: user._id }).select("students").lean();
+  return groups.flatMap((group) => group.students || []);
+};
+
 export const createStudent = async (req, res) => {
   try {
     const {
@@ -111,9 +118,11 @@ export const getStudents = async (req, res) => {
       status: ["active", "suspended", "left"].includes(status) ? status : undefined,
       schoolLevel,
     });
+    const allowedIds = await teacherStudentIds(req.user);
+    if (allowedIds) filter._id = { $in: allowedIds };
 
     const pageNum = parseInt(page, 10) > 0 ? parseInt(page, 10) : 1;
-    const limitNum = parseInt(limit, 10) > 0 ? parseInt(limit, 10) : 50;
+    const limitNum = parseInt(limit, 10) > 0 ? Math.min(parseInt(limit, 10), 1000) : 50;
     const skip = (pageNum - 1) * limitNum;
 
     const [total, students] = await Promise.all([
@@ -149,6 +158,14 @@ export const getStudentById = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Identifiant invalide",
+      });
+    }
+
+    const allowedIds = await teacherStudentIds(req.user);
+    if (allowedIds && !allowedIds.some((sid) => sid.toString() === req.params.id)) {
+      return res.status(404).json({
+        success: false,
+        message: "Élève introuvable",
       });
     }
 
@@ -193,13 +210,16 @@ export const getStudentById = async (req, res) => {
         }),
       ]);
 
-    // Fetch payments summary
-    const payments = await Payment.find({
-      center: req.user.center,
-      student: student._id,
-    })
-      .sort({ dueDate: -1 })
-      .lean();
+    // Teachers don't see families' finances
+    const canSeeFinances = req.user.role !== "teacher";
+    const payments = canSeeFinances
+      ? await Payment.find({
+          center: req.user.center,
+          student: student._id,
+        })
+          .sort({ dueDate: -1 })
+          .lean()
+      : [];
 
     let totalBilled = 0;
     let totalPaid = 0;
@@ -227,13 +247,15 @@ export const getStudentById = async (req, res) => {
               ? Math.round(((attendancePresent + attendanceLate) / attendanceTotal) * 100)
               : 0,
         },
-        financialStats: {
-          totalBilled,
-          totalPaid,
-          totalRemaining,
-          paymentsCount: payments.length,
-        },
-        recentPayments: payments.slice(0, 10),
+        ...(canSeeFinances && {
+          financialStats: {
+            totalBilled,
+            totalPaid,
+            totalRemaining,
+            paymentsCount: payments.length,
+          },
+          recentPayments: payments.slice(0, 10),
+        }),
       },
     });
   } catch (error) {
@@ -270,13 +292,20 @@ export const updateStudent = async (req, res) => {
     ];
 
     const updates = {};
+    const unset = {};
+    const unsetWhenEmpty = ["dateOfBirth", "gender", "registrationNumber"];
     for (const key of Object.keys(req.body)) {
-      if (allowedFields.includes(key)) {
-        updates[key] = req.body[key];
+      if (!allowedFields.includes(key)) continue;
+      const value = typeof req.body[key] === "string" ? req.body[key].trim() : req.body[key];
+      if (value === null || value === "") {
+        if (unsetWhenEmpty.includes(key)) unset[key] = "";
+        else updates[key] = "";
+      } else {
+        updates[key] = value;
       }
     }
 
-    if (Object.keys(updates).length === 0) {
+    if (Object.keys(updates).length === 0 && Object.keys(unset).length === 0) {
       return res.status(400).json({
         success: false,
         message: "Aucune information à modifier",
@@ -316,7 +345,10 @@ export const updateStudent = async (req, res) => {
         _id: req.params.id,
         center: req.user.center,
       },
-      { $set: updates },
+      {
+        ...(Object.keys(updates).length > 0 && { $set: updates }),
+        ...(Object.keys(unset).length > 0 && { $unset: unset }),
+      },
       { new: true, runValidators: true }
     );
 

@@ -17,7 +17,7 @@ import {
 import api from "../../api/client.ts";
 import { Group, AttendanceStatus } from "../../types/index.ts";
 import { LoadingSpinner } from "../../components/common/LoadingSpinner.tsx";
-import { formatDate, getAttendanceStatusBadge } from "../../utils/format.ts";
+import { casablancaDateInput, formatDate, getAttendanceStatusBadge } from "../../utils/format.ts";
 import { useAuth } from "../../context/AuthContext.tsx";
 
 export const AttendanceManager: React.FC = () => {
@@ -26,6 +26,7 @@ export const AttendanceManager: React.FC = () => {
   const [searchParams] = useSearchParams();
   const preselectedGroupId = searchParams.get("groupId") || searchParams.get("group");
   const preselectedDate = searchParams.get("date");
+  const preselectedTime = searchParams.get("time");
 
   const [activeTab, setActiveTab] = useState<"take" | "history">("take");
 
@@ -37,13 +38,14 @@ export const AttendanceManager: React.FC = () => {
   const [selectedGroup, setSelectedGroup] = useState<any | null>(null);
 
   // Session parameters
-  const [date, setDate] = useState<string>(preselectedDate || new Date().toISOString().split("T")[0]);
-  const [sessionStartTime, setSessionStartTime] = useState<string>("16:00");
+  const [date, setDate] = useState<string>(preselectedDate || casablancaDateInput());
+  const [sessionStartTime, setSessionStartTime] = useState<string>(preselectedTime || "16:00");
 
   // Roster records for session
   const [records, setRecords] = useState<
     { studentId: string; name: string; regNo: string; status: AttendanceStatus; notes: string }[]
   >([]);
+  const [sessionAlreadySaved, setSessionAlreadySaved] = useState(false);
 
   const [saving, setSaving] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -86,22 +88,14 @@ export const AttendanceManager: React.FC = () => {
     api.get(`/groups/${selectedGroupId}`, { signal: controller.signal }).then((res) => {
       if (!controller.signal.aborted && res.data.success) {
         const grp = res.data.group;
-        setSelectedGroup(grp);
 
-        // Pre-fill session start time from group schedule if available
-        if (grp.schedule?.length > 0) {
+        // Pre-fill session start time from group schedule unless the link provided one
+        const preselectedSlotExists =
+          preselectedTime && (grp.schedule || []).some((slot: any) => slot.startTime === preselectedTime);
+        if (!preselectedSlotExists && grp.schedule?.length > 0) {
           setSessionStartTime(grp.schedule[0].startTime);
         }
-
-        // Initialize roster records
-        const initialRecords = (grp.students || []).map((s: any) => ({
-          studentId: s._id,
-          name: `${s.firstName} ${s.lastName}`,
-          regNo: s.registrationNumber || "-",
-          status: "present" as AttendanceStatus,
-          notes: "",
-        }));
-        setRecords(initialRecords);
+        setSelectedGroup(grp);
       }
     }).catch((err) => {
       if (!controller.signal.aborted) {
@@ -111,6 +105,48 @@ export const AttendanceManager: React.FC = () => {
     });
     return () => controller.abort();
   }, [selectedGroupId]);
+
+  // Build the roster (active students only) and merge any roll call already saved for this session
+  useEffect(() => {
+    setSessionAlreadySaved(false);
+    if (!selectedGroup || !date || !sessionStartTime) return;
+
+    const roster = (selectedGroup.students || [])
+      .filter((s: any) => !s.status || s.status === "active")
+      .map((s: any) => ({
+        studentId: s._id,
+        name: `${s.firstName} ${s.lastName}`,
+        regNo: s.registrationNumber || "-",
+        status: "present" as AttendanceStatus,
+        notes: "",
+      }));
+    setRecords(roster);
+
+    const controller = new AbortController();
+    api
+      .get("/attendance", { params: { group: selectedGroup._id, date }, signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted || !res.data.success) return;
+        const saved = new Map<string, any>();
+        for (const a of res.data.attendances || []) {
+          if (a.sessionStartTime === sessionStartTime) {
+            saved.set(a.student?._id || a.student, a);
+          }
+        }
+        if (saved.size === 0) return;
+        setSessionAlreadySaved(true);
+        setRecords(
+          roster.map((r: any) => {
+            const existing = saved.get(r.studentId);
+            return existing ? { ...r, status: existing.status, notes: existing.notes || "" } : r;
+          })
+        );
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) console.error("Failed to load saved attendance:", err);
+      });
+    return () => controller.abort();
+  }, [selectedGroup, date, sessionStartTime]);
 
   const setAllStatus = (newStatus: AttendanceStatus) => {
     setRecords((prev) => prev.map((r) => ({ ...r, status: newStatus })));
@@ -149,13 +185,14 @@ export const AttendanceManager: React.FC = () => {
       records: records.map((r) => ({
         student: r.studentId,
         status: r.status,
-        notes: r.notes.trim() || undefined,
+        notes: r.notes.trim(),
       })),
     };
 
     try {
       const res = await api.post("/attendance/bulk", payload);
       if (res.data.success) {
+        setSessionAlreadySaved(true);
         setFeedback({
           type: "success",
           text: `Présences enregistrées avec succès (${res.data.savedCount} élèves)`,
@@ -352,6 +389,11 @@ export const AttendanceManager: React.FC = () => {
                 <span className="text-xs text-slate-500 ml-2">
                   Professeur : {selectedGroup?.teacher?.fullName || "Non spécifié"}
                 </span>
+                {sessionAlreadySaved && (
+                  <span className="block sm:inline text-xs font-semibold text-sky-700 sm:ml-2">
+                    Appel déjà enregistré — vous modifiez cette séance.
+                  </span>
+                )}
               </div>
 
               {/* Mark all shortcuts */}
@@ -507,7 +549,7 @@ export const AttendanceManager: React.FC = () => {
             <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
               <div className="bg-white p-4 rounded-xl border border-slate-200 text-center">
                 <span className="text-[11px] font-semibold text-slate-400 uppercase">
-                  Total Séances
+                  Total pointages
                 </span>
                 <p className="text-xl font-bold text-slate-900 mt-1">{stats.total}</p>
               </div>

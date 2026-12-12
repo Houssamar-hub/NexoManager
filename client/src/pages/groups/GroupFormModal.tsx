@@ -115,9 +115,9 @@ export const GroupFormModal: React.FC<GroupFormModalProps> = ({
       name: name.trim(),
       subject: subject.trim(),
       schoolLevel: schoolLevel.trim(),
-      teacher: teacher || undefined,
+      teacher: groupToEdit ? teacher || null : teacher || undefined,
       capacity: Number(capacity),
-      description: description.trim() || undefined,
+      description: groupToEdit ? description.trim() : description.trim() || undefined,
       schedule,
       status: groupToEdit ? status : "active",
     };
@@ -209,6 +209,14 @@ export const GroupFormModal: React.FC<GroupFormModalProps> = ({
               className="mt-1.5 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600"
             >
               <option value="">Aucun professeur assigné</option>
+              {teacher &&
+                !teachersList.some((t) => (t._id || t.id) === teacher) &&
+                typeof groupToEdit?.teacher === "object" &&
+                groupToEdit?.teacher && (
+                  <option value={teacher}>
+                    {(groupToEdit.teacher as any).fullName} (inactif)
+                  </option>
+                )}
               {teachersList.map((t) => (
                 <option key={t._id || t.id} value={t._id || t.id}>
                   {t.fullName} ({t.specialization || "Enseignant"})

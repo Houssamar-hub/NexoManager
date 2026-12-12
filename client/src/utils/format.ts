@@ -23,6 +23,15 @@ export const formatDate = (dateString: string | Date | undefined | null): string
   }).format(date);
 };
 
+// YYYY-MM-DD for <input type="date">, computed in the centers' time zone (not UTC).
+export const casablancaDateInput = (offsetDays = 0): string =>
+  new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: "Africa/Casablanca",
+  }).format(new Date(Date.now() + offsetDays * 86400000));
+
 export const formatDateTime = (dateString: string | Date | undefined | null): string => {
   if (!dateString) return "-";
   const date = new Date(dateString);

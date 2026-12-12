@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { recordBulkAttendance } from "../src/controllers/attendanceController.js";
 import { createNotification } from "../src/controllers/notificationController.js";
 import { protect } from "../src/middleware/authMiddleware.js";
+import { getStudents, getStudentById } from "../src/controllers/studentController.js";
 import Attendance from "../src/models/Attendance.js";
 import Group from "../src/models/Group.js";
 import Notification from "../src/models/Notification.js";
@@ -120,4 +121,23 @@ test("authentication rejects accounts without an associated center", async (t) =
   await protect({ headers: { authorization: `Bearer ${token}` } }, res, () => { calledNext = true; });
   assert.equal(res.statusCode, 403);
   assert.equal(calledNext, false);
+});
+
+test("teachers only list and open students from their own groups", async (t) => {
+  const teacher = { _id: "000000000000000000000009", center: centerA, role: "teacher" };
+  t.mock.method(Group, "find", () => ({ select() { return this; }, lean: async () => [{ students: [studentA] }] }));
+  const filters = [];
+  t.mock.method(Student, "countDocuments", async (filter) => { filters.push(filter); return 1; });
+  t.mock.method(Student, "find", (filter) => {
+    filters.push(filter);
+    return { sort() { return this; }, skip() { return this; }, limit() { return this; }, lean: async () => [] };
+  });
+  await getStudents({ user: teacher, query: {} }, response());
+  for (const filter of filters) assert.deepEqual(filter._id, { $in: [studentA] });
+
+  const findOne = t.mock.method(Student, "findOne", () => ({ lean: async () => null }));
+  const res = response();
+  await getStudentById({ user: teacher, params: { id: studentB } }, res);
+  assert.equal(res.statusCode, 404);
+  assert.equal(findOne.mock.callCount(), 0);
 });

@@ -17,3 +17,10 @@ export const getCasablancaDateParts = (date = new Date()) => {
     hour: Number(values.hour),
   };
 };
+
+// Due dates are stored as UTC midnight of the calendar day: a payment becomes overdue
+// only once that day is over in Casablanca.
+export const getOverdueCutoff = (now = new Date()) => {
+  const today = getCasablancaDateParts(now);
+  return new Date(Date.UTC(today.year, today.month - 1, today.day));
+};

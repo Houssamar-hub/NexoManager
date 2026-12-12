@@ -168,13 +168,15 @@ export const StudentDetail: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={handleDownloadCertificate}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition shadow-sm"
-          >
-            <FileText className="w-4 h-4 text-rose-600" />
-            <span>Attestation d'inscription (PDF)</span>
-          </button>
+          {canManage && (
+            <button
+              onClick={handleDownloadCertificate}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition shadow-sm"
+            >
+              <FileText className="w-4 h-4 text-rose-600" />
+              <span>Attestation d'inscription (PDF)</span>
+            </button>
+          )}
           {canManage && (
             <button
               onClick={() => setEditModalOpen(true)}
@@ -207,7 +209,7 @@ export const StudentDetail: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
+        {canManage && <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
           <div>
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
               Solde Restant Dû
@@ -222,7 +224,7 @@ export const StudentDetail: React.FC = () => {
           <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
             <CreditCard className="w-6 h-6" />
           </div>
-        </div>
+        </div>}
 
         <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex items-center justify-between">
           <div>
