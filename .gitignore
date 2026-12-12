@@ -71,3 +71,7 @@ Thumbs.db
 mongo_data/
 *.sqlite
 *.sqlite3
+
+# Local marketing assets (videos, business cards) — kept off GitHub to save space
+promo-video/
+business-card/
