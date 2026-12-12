@@ -106,8 +106,8 @@ export const getTeachers = async (req, res) => {
       ];
     }
 
-    const teachers = await User.find(filter)
-      .select("-password")
+     const teachers = await User.find(filter)
+     .select("-password")
       .sort({ createdAt: -1 })
       .lean();
 

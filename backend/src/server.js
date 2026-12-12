@@ -118,6 +118,9 @@ app.use((err, req, res, next) => {
 // Connect Database & Start Scheduler
 const startServer = async () => {
   try {
+    if (!process.env.JWT_SECRET) {
+      throw new Error("JWT_SECRET must be configured before starting the server");
+    }
     if (process.env.NODE_ENV !== "test") {
       await connectDB();
       startNotificationScheduler();

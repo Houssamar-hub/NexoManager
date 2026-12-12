@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: nexomanager-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    domains:
+      - api.nexomanager.app
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: MONGODB_ATLAS
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CORS_ORIGINS
+        value: https://nexomanager.app,https://www.nexomanager.app
+      - key: CLIENT_URL
+        value: https://nexomanager.app
+      - key: SUPER_ADMIN_USER_ID
+        sync: false
+
+  - type: web
+    name: nexomanager-web
+    runtime: static
+    rootDir: client
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    domains:
+      - nexomanager.app
+      - www.nexomanager.app
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_URL
+        value: https://api.nexomanager.app/api
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

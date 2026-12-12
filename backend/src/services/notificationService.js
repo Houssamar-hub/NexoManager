@@ -1,29 +1,48 @@
 import Notification from "../models/Notification.js";
 import Payment from "../models/Payment.js";
 import Attendance from "../models/Attendance.js";
+import { getCasablancaDateParts } from "../utils/casablancaDate.js";
 
 export const generateOverduePaymentNotifications = async (
-  centerId
+  centerId,
+  now = new Date()
 ) => {
-  const now = new Date();
+  const today = getCasablancaDateParts(now);
+  const cutoff = new Date(Date.UTC(today.year, today.month - 1, today.day));
 
   const overduePayments = await Payment.find({
     center: centerId,
-    dueDate: { $lt: now },
+    dueDate: { $lt: cutoff },
+    overdueNotificationSentAt: null,
     $expr: {
       $lt: ["$paidAmount", "$amount"],
     },
-  }).select("_id center student amount paidAmount dueDate");
+  })
+    .select("_id center student group amount paidAmount dueDate")
+    .populate({ path: "student", select: "firstName lastName", match: { center: centerId } })
+    .populate({ path: "group", select: "name", match: { center: centerId } })
+    .cursor();
 
   let created = 0;
+  let checked = 0;
 
-  for (const payment of overduePayments) {
+  for await (const payment of overduePayments) {
+    checked++;
     const remainingAmount = Math.max(
       0,
       payment.amount - payment.paidAmount
     );
 
     const dedupeKey = `payment-overdue:${payment._id}`;
+    const studentName = payment.student
+      ? `${payment.student.firstName} ${payment.student.lastName}`
+      : "Élève indisponible";
+    const groupName = payment.group?.name || "Groupe indisponible";
+    const dueDate = payment.dueDate.toLocaleDateString("fr-FR", { timeZone: "UTC" });
+    const amount = new Intl.NumberFormat("fr-MA", {
+      style: "currency",
+      currency: "MAD",
+    }).format(remainingAmount);
 
     try {
       const result = await Notification.updateOne(
@@ -36,9 +55,9 @@ export const generateOverduePaymentNotifications = async (
             center: payment.center,
             recipient: null,
             title: "Paiement en retard",
-            message: `Un paiement est en retard. Montant restant : ${remainingAmount}.`,
+            message: `${studentName} — ${groupName} : échéance du ${dueDate}, reste à payer ${amount}.`,
             type: "payment_overdue",
-            relatedStudent: payment.student,
+            relatedStudent: payment.student?._id || null,
             relatedPayment: payment._id,
             dedupeKey,
             createdBy: null,
@@ -51,14 +70,22 @@ export const generateOverduePaymentNotifications = async (
         created++;
       }
     } catch (error) {
-      if (error.code !== 11000) {
+      if (error.code !== 11000 || !(await Notification.exists({
+        center: payment.center,
+        dedupeKey,
+      }))) {
         throw error;
       }
     }
+
+    await Payment.updateOne(
+      { _id: payment._id, center: centerId, overdueNotificationSentAt: null },
+      { $set: { overdueNotificationSentAt: now } }
+    );
   }
 
   return {
-    checked: overduePayments.length,
+    checked,
     created,
   };
 };

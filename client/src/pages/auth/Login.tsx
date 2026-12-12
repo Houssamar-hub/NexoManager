@@ -75,7 +75,7 @@ export const Login: React.FC = () => {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="ex. admin@excellence.edu"
+                autoComplete="username"
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-semibold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition"
               />
             </div>
@@ -93,7 +93,7 @@ export const Login: React.FC = () => {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                autoComplete="current-password"
                 className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-semibold text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition"
               />
             </div>
@@ -112,25 +112,14 @@ export const Login: React.FC = () => {
             </button>
           </form>
 
-          {/* Quick Credential Helpers */}
-          <div className="mt-6 pt-5 border-t border-slate-100 text-[11px] text-slate-400">
-            <span className="font-bold text-slate-600 block mb-1.5 uppercase text-[10px] tracking-wider">
-              Comptes Démo (Seeding) :
-            </span>
-            <div className="space-y-1 text-slate-500 font-mono">
-              <p>• Admin : admin@excellence.edu / AdminPass123!</p>
-              <p>• Manager : manager@excellence.edu / ManagerPass123!</p>
-            </div>
-          </div>
-
           <div className="mt-6 pt-4 border-t border-slate-100 text-center">
             <p className="text-xs text-slate-500">
-              Vous représentez un nouveau centre ?{" "}
+              Votre accès est fourni par l’administration.{" "}
               <Link
-                to="/register"
+                to="/"
                 className="font-extrabold text-rose-600 hover:text-rose-700 hover:underline"
               >
-                Créer un compte centre
+                Retour à l’accueil
               </Link>
             </p>
           </div>

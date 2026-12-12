@@ -52,7 +52,7 @@ export const Pagination: React.FC<PaginationProps> = ({
         <span className="font-semibold text-slate-700">{totalItems}</span> résultats
       </div>
 
-      <div className="inline-flex items-center gap-1">
+      <div className="flex max-w-full flex-wrap justify-center items-center gap-1">
         <button
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage <= 1}

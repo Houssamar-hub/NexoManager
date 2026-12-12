@@ -5,6 +5,7 @@ import Group from "../models/Group.js";
 import Attendance from "../models/Attendance.js";
 import Payment from "../models/Payment.js";
 import Center from "../models/Center.js";
+import { buildStudentFilter } from "../utils/studentFilter.js";
 
 export const createStudent = async (req, res) => {
   try {
@@ -104,32 +105,12 @@ export const getStudents = async (req, res) => {
   try {
     const { status, schoolLevel, search, page, limit } = req.query;
 
-    const filter = {
+    const filter = buildStudentFilter({
       center: req.user.center,
-    };
-
-    if (status && ["active", "suspended", "left"].includes(status)) {
-      filter.status = status;
-    }
-
-    if (schoolLevel && typeof schoolLevel === "string" && schoolLevel.trim()) {
-      filter.schoolLevel = schoolLevel.trim();
-    }
-
-    if (search && typeof search === "string" && search.trim()) {
-      const searchRegex = new RegExp(
-        search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-        "i"
-      );
-
-      filter.$or = [
-        { firstName: searchRegex },
-        { lastName: searchRegex },
-        { registrationNumber: searchRegex },
-        { parentPhone: searchRegex },
-        { parentName: searchRegex },
-      ];
-    }
+      search,
+      status: ["active", "suspended", "left"].includes(status) ? status : undefined,
+      schoolLevel,
+    });
 
     const pageNum = parseInt(page, 10) > 0 ? parseInt(page, 10) : 1;
     const limitNum = parseInt(limit, 10) > 0 ? parseInt(limit, 10) : 50;

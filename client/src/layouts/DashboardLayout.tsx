@@ -13,13 +13,13 @@ import {
   LogOut,
   Menu,
   X,
-  Search,
   ChevronDown,
   Check,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.tsx";
 import { useNotifications } from "../context/NotificationContext.tsx";
 import { formatDate } from "../utils/format.ts";
+import { GlobalSearch } from "../components/common/GlobalSearch.tsx";
 
 export const DashboardLayout: React.FC = () => {
   const { user, center, logout } = useAuth();
@@ -54,6 +54,7 @@ export const DashboardLayout: React.FC = () => {
       badge: unreadCount > 0 ? unreadCount : undefined,
     },
     { name: "Paramètres", href: "/settings", icon: Settings },
+    ...(user?.isSuperAdmin ? [{ name: "Super administration", href: "/super-admin/centers", icon: Layers }] : []),
   ];
 
   const handleLogout = () => {
@@ -62,9 +63,9 @@ export const DashboardLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#EEF2F6] p-2 sm:p-4 lg:p-6 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#EEF2F6] sm:p-4 lg:p-6 flex flex-col font-sans">
       {/* Outer Rounded Container mirroring modern SaaS design */}
-      <div className="flex-1 flex overflow-hidden rounded-3xl bg-white shadow-xl shadow-slate-200/60 border border-slate-200/70">
+      <div className="flex-1 flex overflow-hidden sm:rounded-3xl bg-white sm:shadow-xl shadow-slate-200/60 sm:border border-slate-200/70">
         
         {/* ===================== SIDEBAR (DESKTOP) ===================== */}
         <aside className="hidden lg:flex lg:flex-col lg:w-64 border-r border-slate-100 bg-white flex-shrink-0 select-none">
@@ -161,11 +162,12 @@ export const DashboardLayout: React.FC = () => {
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-white">
           
           {/* Top Navbar */}
-          <header className="h-20 px-6 border-b border-slate-100 flex items-center justify-between bg-white flex-shrink-0">
+          <header className="relative flex flex-wrap md:flex-nowrap items-center gap-2 px-3 py-2 md:h-20 md:px-4 xl:px-6 border-b border-slate-100 bg-white shrink-0">
             {/* Mobile menu trigger */}
             <div className="flex items-center gap-3 lg:hidden">
               <button
                 onClick={() => setMobileMenuOpen(true)}
+                aria-label="Ouvrir le menu de navigation"
                 className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 focus:outline-none"
               >
                 <Menu className="w-6 h-6" />
@@ -179,7 +181,7 @@ export const DashboardLayout: React.FC = () => {
             </div>
 
             {/* Desktop Left: Current Page indicator */}
-            <div className="hidden lg:flex items-center gap-2">
+            <div className="hidden lg:flex min-w-0 items-center gap-2">
               <span className="text-xl font-bold text-slate-900">
                 {navigation.find(
                   (n) =>
@@ -191,28 +193,20 @@ export const DashboardLayout: React.FC = () => {
             </div>
 
             {/* Top Right: Search, Settings, Notifications, Profile chip */}
-            <div className="flex items-center gap-3">
-              {/* Search Icon / Input */}
-              <div className="relative hidden md:block">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Rechercher élève, groupe..."
-                  className="pl-9 pr-4 py-2 bg-slate-50 hover:bg-slate-100/70 focus:bg-white text-xs rounded-full border border-slate-200/80 focus:outline-none focus:ring-2 focus:ring-rose-500 w-52 lg:w-64 transition"
-                />
-              </div>
+            <GlobalSearch />
+            <div className="ml-auto md:ml-0 flex items-center gap-1 xl:gap-3">
 
               {/* Settings quick link */}
               <Link
                 to="/settings"
-                className="p-2.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-full transition"
+                className="hidden sm:block p-2.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-full transition"
                 title="Paramètres"
               >
                 <Settings className="w-4 h-4" />
               </Link>
 
               {/* Notification Bell */}
-              <div className="relative">
+              <div className="sm:relative">
                 <button
                   onClick={() => setNotificationsOpen(!notificationsOpen)}
                   className="p-2.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-full transition relative"
@@ -226,7 +220,7 @@ export const DashboardLayout: React.FC = () => {
 
                 {/* Notifications Dropdown */}
                 {notificationsOpen && (
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-100 py-3 z-50 animate-in fade-in slide-in-from-top-2">
+                  <div className="absolute inset-x-2 top-full sm:inset-x-auto sm:right-0 mt-2 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-100 py-3 z-50 animate-in fade-in slide-in-from-top-2">
                     <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-sm text-slate-900">Notifications</span>
@@ -292,9 +286,10 @@ export const DashboardLayout: React.FC = () => {
               <div className="relative">
                 <button
                   onClick={() => setUserDropdownOpen(!userDropdownOpen)}
+                  aria-label="Menu du profil"
                   className="flex items-center gap-3 p-1.5 pl-2.5 rounded-full hover:bg-slate-50 border border-slate-200/80 transition"
                 >
-                  <div className="text-right hidden sm:block">
+                  <div className="text-right hidden md:block max-w-24 xl:max-w-44 truncate">
                     <span className="block text-xs font-bold text-slate-900 leading-tight">
                       {user?.fullName || "Utilisateur"}
                     </span>
@@ -341,7 +336,7 @@ export const DashboardLayout: React.FC = () => {
           </header>
 
           {/* Main Content Body */}
-          <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-white">
+          <main className="min-w-0 flex-1 p-3 sm:p-5 xl:p-8 bg-white">
             <Outlet />
           </main>
         </div>
@@ -353,6 +348,7 @@ export const DashboardLayout: React.FC = () => {
           <div
             className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
+            aria-label="Fermer le menu de navigation"
           />
           <div className="relative flex flex-col w-72 max-w-xs bg-white h-full shadow-2xl p-6 z-10">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">

@@ -4,25 +4,7 @@ import Payment from "../models/Payment.js";
 import Student from "../models/Student.js";
 import Group from "../models/Group.js";
 import Center from "../models/Center.js";
-
-const calculateStatus = (amount, paidAmount, dueDate) => {
-  if (paidAmount >= amount) {
-    return "paid";
-  }
-
-  if (paidAmount > 0) {
-    if (new Date(dueDate) < new Date()) {
-      return "overdue";
-    }
-    return "partial";
-  }
-
-  if (new Date(dueDate) < new Date()) {
-    return "overdue";
-  }
-
-  return "pending";
-};
+import { applyPaymentStatusFilter, calculatePaymentStatus } from "../utils/paymentFilter.js";
 
 export const createPayment = async (req, res) => {
   try {
@@ -97,7 +79,7 @@ export const createPayment = async (req, res) => {
       ? new Date(paymentDate)
       : new Date();
 
-    const status = calculateStatus(
+    const status = calculatePaymentStatus(
       parsedAmount,
       parsedPaidAmount,
       parsedDueDate
@@ -161,15 +143,14 @@ export const getPayments = async (req, res) => {
     if (student && mongoose.isValidObjectId(student)) filter.student = student;
     if (group && mongoose.isValidObjectId(group)) filter.group = group;
 
-    const now = new Date();
-
     if (status) {
-      if (status === "overdue") {
-        filter.dueDate = { $lt: now };
-        filter.$expr = { $lt: ["$paidAmount", "$amount"] };
-      } else {
-        filter.status = status;
+      if (!["paid", "partial", "pending", "overdue"].includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "Statut de paiement invalide",
+        });
       }
+      applyPaymentStatusFilter(filter, status);
     }
 
     if (startDate || endDate) {
@@ -209,7 +190,7 @@ export const getPayments = async (req, res) => {
         ...p,
         id: p._id,
         remainingAmount,
-        effectiveStatus: calculateStatus(p.amount, p.paidAmount, p.dueDate),
+        effectiveStatus: calculatePaymentStatus(p.amount, p.paidAmount, p.dueDate),
       };
     });
 
@@ -264,7 +245,7 @@ export const getPaymentById = async (req, res) => {
         ...payment,
         id: payment._id,
         remainingAmount,
-        effectiveStatus: calculateStatus(payment.amount, payment.paidAmount, payment.dueDate),
+        effectiveStatus: calculatePaymentStatus(payment.amount, payment.paidAmount, payment.dueDate),
       },
     });
   } catch (error) {
@@ -298,8 +279,24 @@ export const updatePayment = async (req, res) => {
       });
     }
 
-    const { amount, paidAmount, dueDate, paymentDate, paymentMethod, description } =
-      req.body;
+    const {
+      amount, paidAmount, dueDate, paymentDate, paymentMethod, description,
+      expectedAmount, expectedPaidAmount,
+    } = req.body;
+
+    if (expectedAmount !== undefined) {
+      if (payment.amount !== expectedAmount || payment.paidAmount !== expectedPaidAmount) {
+        return res.status(409).json({
+          success: false,
+          message: "Ce paiement a été modifié. Rechargez la page avant de réessayer.",
+        });
+      }
+      payment.$where = {
+        center: req.user.center,
+        amount: expectedAmount,
+        paidAmount: expectedPaidAmount,
+      };
+    }
 
     if (amount !== undefined) {
       const parsedAmount = Number(amount);
@@ -356,7 +353,7 @@ export const updatePayment = async (req, res) => {
       payment.description = description?.trim() || "";
     }
 
-    payment.status = calculateStatus(
+    payment.status = calculatePaymentStatus(
       payment.amount,
       payment.paidAmount,
       payment.dueDate
@@ -380,6 +377,12 @@ export const updatePayment = async (req, res) => {
       },
     });
   } catch (error) {
+    if (error.name === "DocumentNotFoundError") {
+      return res.status(409).json({
+        success: false,
+        message: "Ce paiement a été modifié. Rechargez la page avant de réessayer.",
+      });
+    }
     console.error("Update payment error:", error);
 
     return res.status(500).json({

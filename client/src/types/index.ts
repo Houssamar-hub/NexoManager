@@ -19,6 +19,7 @@ export interface User {
   fullName: string;
   email: string;
   role: UserRole;
+  isSuperAdmin?: boolean;
   status: UserStatus;
   phone?: string;
   specialization?: string;

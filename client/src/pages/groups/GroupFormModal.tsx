@@ -258,7 +258,7 @@ export const GroupFormModal: React.FC<GroupFormModalProps> = ({
               {schedule.map((slot, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center gap-2 p-2 bg-slate-50 rounded-xl border border-slate-200"
+                  className="flex flex-wrap items-center gap-2 p-2 bg-slate-50 rounded-xl border border-slate-200"
                 >
                   <select
                     value={slot.day}
@@ -274,7 +274,7 @@ export const GroupFormModal: React.FC<GroupFormModalProps> = ({
                     ))}
                   </select>
 
-                  <div className="flex items-center gap-1 text-xs text-slate-500">
+                  <div className="order-last sm:order-none w-full sm:w-auto flex flex-wrap items-center gap-1 text-xs text-slate-500">
                     <Clock className="w-3.5 h-3.5 text-slate-400" />
                     <input
                       type="time"

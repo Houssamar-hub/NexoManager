@@ -2,6 +2,17 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import Center from "../models/Center.js";
 
+export const isSuperAdmin = (user) =>
+  user?.role === "admin" && !!process.env.SUPER_ADMIN_USER_ID &&
+  user._id.toString() === process.env.SUPER_ADMIN_USER_ID;
+
+export const requireSuperAdmin = (req, res, next) => {
+  if (!isSuperAdmin(req.user)) {
+    return res.status(403).json({ success: false, message: "Accès réservé au super administrateur." });
+  }
+  next();
+};
+
 export const protect = async (req, res, next) => {
   try {
     let token;
@@ -22,7 +33,14 @@ export const protect = async (req, res, next) => {
       });
     }
 
-    const secret = process.env.JWT_SECRET || "nexomanager_default_secret_key";
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      console.error("JWT_SECRET is not configured");
+      return res.status(500).json({
+        success: false,
+        message: "Erreur de configuration de l'authentification.",
+      });
+    }
     let decoded;
     try {
       decoded = jwt.verify(token, secret);
@@ -49,23 +67,27 @@ export const protect = async (req, res, next) => {
       });
     }
 
-    // Verify associated center
-    if (user.center) {
-      const center = await Center.findById(user.center);
-      if (!center) {
-        return res.status(403).json({
-          success: false,
-          message: "Centre associé introuvable.",
-        });
-      }
-      if (center.status === "inactive") {
-        return res.status(403).json({
-          success: false,
-          message: "L'accès à ce centre a été suspendu.",
-        });
-      }
-      req.center = center;
+    if (!user.center) {
+      return res.status(403).json({
+        success: false,
+        message: "Centre associé introuvable.",
+      });
     }
+
+    const center = await Center.findById(user.center);
+    if (!center) {
+      return res.status(403).json({
+        success: false,
+        message: "Centre associé introuvable.",
+      });
+    }
+    if (center.status === "inactive") {
+      return res.status(403).json({
+        success: false,
+        message: "L'accès à ce centre a été suspendu.",
+      });
+    }
+    req.center = center;
 
     req.user = user;
     next();

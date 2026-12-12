@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   Layers,
@@ -19,6 +19,7 @@ import { GroupFormModal } from "./GroupFormModal.tsx";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog.tsx";
 import { LoadingSpinner } from "../../components/common/LoadingSpinner.tsx";
 import { EmptyState } from "../../components/common/EmptyState.tsx";
+import { useAuth } from "../../context/AuthContext.tsx";
 
 const DAY_LABELS: Record<string, string> = {
   Monday: "Lun",
@@ -31,8 +32,12 @@ const DAY_LABELS: Record<string, string> = {
 };
 
 export const GroupsList: React.FC = () => {
+  const { user } = useAuth();
+  const canManage = user?.role === "admin" || user?.role === "manager";
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState("");
+  const requestRef = useRef<AbortController | null>(null);
   const [search, setSearch] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
 
@@ -42,25 +47,34 @@ export const GroupsList: React.FC = () => {
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   const fetchGroups = useCallback(async () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     try {
       setLoading(true);
-      const params: any = {};
+      setLoadError("");
+      const params: Record<string, string> = {};
       if (search.trim()) params.search = search.trim();
       if (statusFilter) params.status = statusFilter;
 
-      const res = await api.get("/groups", { params });
-      if (res.data.success) {
+      const res = await api.get("/groups", { params, signal: controller.signal });
+      if (!res.data.success) throw new Error(res.data.message || "Chargement impossible");
+      if (!controller.signal.aborted) {
         setGroups(res.data.groups || []);
       }
     } catch (err) {
-      console.error("Failed to fetch groups:", err);
+      if (!controller.signal.aborted) {
+        console.error("Failed to fetch groups:", err);
+        setLoadError("Impossible de charger les groupes. Réessayez.");
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [search, statusFilter]);
 
   useEffect(() => {
     fetchGroups();
+    return () => requestRef.current?.abort();
   }, [fetchGroups]);
 
   const handleDelete = async () => {
@@ -91,16 +105,18 @@ export const GroupsList: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => {
-            setEditingGroup(null);
-            setFormModalOpen(true);
-          }}
-          className="flex items-center gap-2 px-5 py-2.5 text-xs font-extrabold text-white bg-rose-600 hover:bg-rose-700 rounded-2xl transition shadow-glow-red"
-        >
-          <Plus className="w-4 h-4" />
-          <span>+ Créer un groupe</span>
-        </button>
+        {canManage && (
+          <button
+            onClick={() => {
+              setEditingGroup(null);
+              setFormModalOpen(true);
+            }}
+            className="flex items-center gap-2 px-5 py-2.5 text-xs font-extrabold text-white bg-rose-600 hover:bg-rose-700 rounded-2xl transition shadow-glow-red"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Créer un groupe</span>
+          </button>
+        )}
       </div>
 
       {/* Filter Bar */}
@@ -139,6 +155,10 @@ export const GroupsList: React.FC = () => {
         <div className="py-16">
           <LoadingSpinner label="Chargement des groupes..." />
         </div>
+      ) : loadError ? (
+        <div className="p-6 text-sm text-rose-600" role="alert">
+          {loadError} <button type="button" className="font-bold underline" onClick={fetchGroups}>Réessayer</button>
+        </div>
       ) : groups.length === 0 ? (
         <EmptyState
           title="Aucun groupe de cours"
@@ -148,7 +168,7 @@ export const GroupsList: React.FC = () => {
               : "Créez votre premier groupe pour y inscrire des élèves et planifier les cours."
           }
           action={
-            !search && !statusFilter
+            canManage && !search && !statusFilter
               ? {
                   label: "Créer un groupe",
                   onClick: () => setFormModalOpen(true),
@@ -157,7 +177,7 @@ export const GroupsList: React.FC = () => {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {groups.map((group) => {
             const enrolled = group.enrolledCount ?? (group.students?.length || 0);
             const capacityRatio = Math.round((enrolled / group.capacity) * 100);
@@ -270,6 +290,7 @@ export const GroupsList: React.FC = () => {
                     Voir effectif
                   </Link>
 
+                  {canManage && (
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => {
@@ -289,6 +310,7 @@ export const GroupsList: React.FC = () => {
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
+                  )}
                 </div>
               </div>
             );

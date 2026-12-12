@@ -236,7 +236,9 @@ export const updatePaymentSchema = Joi.object({
     .valid("cash", "bank_transfer", "card", "other")
     .optional(),
   description: Joi.string().trim().allow("", null).optional(),
-}).min(1);
+  expectedAmount: Joi.number().positive().precision(2).optional(),
+  expectedPaidAmount: Joi.number().min(0).precision(2).optional(),
+}).and("expectedAmount", "expectedPaidAmount").min(1);
 
 // Center schema
 export const updateCenterSchema = Joi.object({

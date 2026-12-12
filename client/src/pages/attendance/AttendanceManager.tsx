@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   CalendarCheck2,
@@ -18,8 +18,11 @@ import api from "../../api/client.ts";
 import { Group, AttendanceStatus } from "../../types/index.ts";
 import { LoadingSpinner } from "../../components/common/LoadingSpinner.tsx";
 import { formatDate, getAttendanceStatusBadge } from "../../utils/format.ts";
+import { useAuth } from "../../context/AuthContext.tsx";
 
 export const AttendanceManager: React.FC = () => {
+  const { user } = useAuth();
+  const canExport = user?.role === "admin" || user?.role === "manager";
   const [searchParams] = useSearchParams();
   const preselectedGroupId = searchParams.get("groupId") || searchParams.get("group");
   const preselectedDate = searchParams.get("date");
@@ -28,6 +31,8 @@ export const AttendanceManager: React.FC = () => {
 
   // Groups list
   const [groups, setGroups] = useState<Group[]>([]);
+  const [historyGroups, setHistoryGroups] = useState<Group[]>([]);
+  const [groupsError, setGroupsError] = useState("");
   const [selectedGroupId, setSelectedGroupId] = useState<string>(preselectedGroupId || "");
   const [selectedGroup, setSelectedGroup] = useState<any | null>(null);
 
@@ -46,6 +51,8 @@ export const AttendanceManager: React.FC = () => {
   // History state
   const [historyRecords, setHistoryRecords] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState<boolean>(false);
+  const [historyError, setHistoryError] = useState("");
+  const historyRequestRef = useRef<AbortController | null>(null);
   const [historyFilterGroup, setHistoryFilterGroup] = useState<string>("");
   const [historyFilterDate, setHistoryFilterDate] = useState<string>("");
   const [historyFilterStatus, setHistoryFilterStatus] = useState<string>("");
@@ -53,22 +60,31 @@ export const AttendanceManager: React.FC = () => {
 
   // Load groups
   useEffect(() => {
-    api.get("/groups?status=active").then((res) => {
+    api.get("/groups").then((res) => {
       if (res.data.success) {
-        setGroups(res.data.groups || []);
-        if (!selectedGroupId && res.data.groups?.length > 0) {
-          setSelectedGroupId(res.data.groups[0]._id);
+        const allGroups: Group[] = res.data.groups || [];
+        const activeGroups = allGroups.filter((group) => group.status === "active");
+        setGroups(activeGroups);
+        setHistoryGroups(allGroups);
+        if (!selectedGroupId && activeGroups.length > 0) {
+          setSelectedGroupId(activeGroups[0]._id);
         }
       }
+    }).catch((err) => {
+      console.error("Failed to load groups:", err);
+      setGroupsError("Impossible de charger les groupes. Rechargez la page.");
     });
   }, []);
 
   // When selectedGroupId changes, fetch group details to populate roster
   useEffect(() => {
+    setSelectedGroup(null);
+    setRecords([]);
     if (!selectedGroupId) return;
 
-    api.get(`/groups/${selectedGroupId}`).then((res) => {
-      if (res.data.success) {
+    const controller = new AbortController();
+    api.get(`/groups/${selectedGroupId}`, { signal: controller.signal }).then((res) => {
+      if (!controller.signal.aborted && res.data.success) {
         const grp = res.data.group;
         setSelectedGroup(grp);
 
@@ -87,7 +103,13 @@ export const AttendanceManager: React.FC = () => {
         }));
         setRecords(initialRecords);
       }
+    }).catch((err) => {
+      if (!controller.signal.aborted) {
+        console.error("Failed to load group roster:", err);
+        setFeedback({ type: "error", text: "Impossible de charger les élèves de ce groupe." });
+      }
     });
+    return () => controller.abort();
   }, [selectedGroupId]);
 
   const setAllStatus = (newStatus: AttendanceStatus) => {
@@ -151,18 +173,26 @@ export const AttendanceManager: React.FC = () => {
 
   // Load history records and statistics
   const fetchHistory = useCallback(async () => {
+    historyRequestRef.current?.abort();
+    const controller = new AbortController();
+    historyRequestRef.current = controller;
     try {
       setHistoryLoading(true);
-      const params: any = {};
+      setHistoryError("");
+      const params: Record<string, string> = {};
       if (historyFilterGroup) params.group = historyFilterGroup;
       if (historyFilterDate) params.date = historyFilterDate;
       if (historyFilterStatus) params.status = historyFilterStatus;
 
       const [attendancesRes, statsRes] = await Promise.all([
-        api.get("/attendance", { params }),
-        api.get("/attendance/statistics", { params }),
+        api.get("/attendance", { params, signal: controller.signal }),
+        api.get("/attendance/statistics", { params, signal: controller.signal }),
       ]);
 
+      if (!attendancesRes.data.success || !statsRes.data.success) {
+        throw new Error("Chargement impossible");
+      }
+      if (controller.signal.aborted) return;
       if (attendancesRes.data.success) {
         setHistoryRecords(attendancesRes.data.attendances || []);
       }
@@ -170,9 +200,12 @@ export const AttendanceManager: React.FC = () => {
         setStats(statsRes.data.statistics);
       }
     } catch (err) {
-      console.error("Failed to load attendance history:", err);
+      if (!controller.signal.aborted) {
+        console.error("Failed to load attendance history:", err);
+        setHistoryError("Impossible de charger l'historique. Réessayez.");
+      }
     } finally {
-      setHistoryLoading(false);
+      if (!controller.signal.aborted) setHistoryLoading(false);
     }
   }, [historyFilterGroup, historyFilterDate, historyFilterStatus]);
 
@@ -180,6 +213,7 @@ export const AttendanceManager: React.FC = () => {
     if (activeTab === "history") {
       fetchHistory();
     }
+    return () => historyRequestRef.current?.abort();
   }, [activeTab, fetchHistory]);
 
   const handleDownloadExcel = () => {
@@ -195,6 +229,7 @@ export const AttendanceManager: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header */}
+      {groupsError && <p className="text-sm text-rose-600" role="alert">{groupsError}</p>}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
@@ -357,9 +392,9 @@ export const AttendanceManager: React.FC = () => {
                 {records.map((r, idx) => (
                   <div
                     key={r.studentId}
-                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50 transition"
+                    className="p-4 flex flex-col xl:flex-row xl:flex-wrap xl:items-center justify-between gap-3 hover:bg-slate-50/50 transition"
                   >
-                    <div className="flex items-center gap-3 min-w-[200px]">
+                    <div className="flex items-center gap-3 min-w-0">
                       <span className="text-xs font-bold text-slate-400 w-5">
                         {idx + 1}.
                       </span>
@@ -372,7 +407,7 @@ export const AttendanceManager: React.FC = () => {
                     </div>
 
                     {/* Status radio buttons */}
-                    <div className="flex items-center gap-2">
+                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => updateStudentStatus(r.studentId, "present")}
@@ -443,7 +478,7 @@ export const AttendanceManager: React.FC = () => {
 
             {/* Save Button Footer */}
             {records.length > 0 && (
-              <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+              <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span className="text-xs text-slate-500">
                   L'enregistrement d'une absence déclenchera automatiquement la notification du centre.
                 </span>
@@ -468,7 +503,7 @@ export const AttendanceManager: React.FC = () => {
         /* ================= TAB 2: HISTORIQUE ET STATISTIQUES ================= */
         <div className="space-y-5">
           {/* Statistics summary */}
-          {stats && (
+          {stats && !historyLoading && !historyError && (
             <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
               <div className="bg-white p-4 rounded-xl border border-slate-200 text-center">
                 <span className="text-[11px] font-semibold text-slate-400 uppercase">
@@ -520,7 +555,7 @@ export const AttendanceManager: React.FC = () => {
                 className="text-xs font-semibold rounded-2xl bg-slate-50 border border-slate-200 text-slate-800 py-2 px-3.5 focus:outline-none focus:ring-2 focus:ring-rose-500 shadow-sm"
               >
                 <option value="">Tous les groupes</option>
-                {groups.map((g) => (
+                {historyGroups.map((g) => (
                   <option key={g._id} value={g._id}>
                     {g.name}
                   </option>
@@ -547,13 +582,15 @@ export const AttendanceManager: React.FC = () => {
               </select>
             </div>
 
-            <button
-              onClick={handleDownloadExcel}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl transition self-end sm:self-auto"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-              <span>Exporter Excel</span>
-            </button>
+            {canExport && (
+              <button
+                onClick={handleDownloadExcel}
+                className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-2xl transition self-end sm:self-auto"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                <span>Exporter Excel</span>
+              </button>
+            )}
           </div>
 
           {/* History Records Table */}
@@ -561,6 +598,10 @@ export const AttendanceManager: React.FC = () => {
             {historyLoading ? (
               <div className="py-16">
                 <LoadingSpinner label="Chargement de l'historique..." />
+              </div>
+            ) : historyError ? (
+              <div className="p-6 text-sm text-rose-600" role="alert">
+                {historyError} <button type="button" className="font-bold underline" onClick={fetchHistory}>Réessayer</button>
               </div>
             ) : historyRecords.length === 0 ? (
               <div className="p-12 text-center text-xs text-slate-400">

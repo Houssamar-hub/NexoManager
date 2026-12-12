@@ -134,15 +134,20 @@ describe("API Routing & Middleware", () => {
     assert.equal(res.json.success, false);
   });
 
-  it("POST /api/auth/register with empty body should return 400 validation error", async () => {
+  it("does not expose the former public registration endpoint", async () => {
     const res = await makeRequest(`${baseUrl}/api/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: {},
     });
-    assert.equal(res.status, 400);
+    assert.equal(res.status, 404);
     assert.equal(res.json.success, false);
     assert.ok(res.json.message);
+  });
+
+  it("requires authentication before accepting any new center details", async () => {
+    const res = await makeRequest(`${baseUrl}/api/auth/centers`, { method: "POST" });
+    assert.equal(res.status, 401);
   });
 
   it("POST /api/auth/login with empty body should return 400 validation error", async () => {

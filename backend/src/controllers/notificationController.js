@@ -1,5 +1,14 @@
 import mongoose from "mongoose";
 import Notification from "../models/Notification.js";
+import User from "../models/User.js";
+import Student from "../models/Student.js";
+import Payment from "../models/Payment.js";
+
+const visibilityFilter = (user) => ({
+  center: user.center,
+  $or: [{ recipient: user._id }, { recipient: null }],
+  ...(user.role === "teacher" ? { type: { $nin: ["payment_due", "payment_overdue"] } } : {}),
+});
 
 export const createNotification = async (req, res) => {
   try {
@@ -11,6 +20,22 @@ export const createNotification = async (req, res) => {
         success: false,
         message: "Le titre et le message sont obligatoires",
       });
+    }
+
+    const references = [
+      { id: recipient, model: User },
+      { id: relatedStudent, model: Student },
+      { id: relatedPayment, model: Payment },
+    ];
+
+    for (const { id, model } of references) {
+      if (id && (!mongoose.isValidObjectId(id) ||
+        !(await model.exists({ _id: id, center: req.user.center })))) {
+        return res.status(400).json({
+          success: false,
+          message: "Une référence est invalide ou n'appartient pas à ce centre",
+        });
+      }
     }
 
     const notification = await Notification.create({
@@ -42,14 +67,17 @@ export const getNotifications = async (req, res) => {
   try {
     const { isRead, type } = req.query;
 
-    const filter = {
-      center: req.user.center,
-      $or: [{ recipient: req.user._id }, { recipient: null }],
-    };
+    const filter = visibilityFilter(req.user);
 
     if (isRead === "true") filter.isRead = true;
     if (isRead === "false") filter.isRead = false;
-    if (type) filter.type = type;
+    if (type !== undefined && typeof type !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Type de notification invalide",
+      });
+    }
+    if (type) filter.$and = [{ type }];
 
     const [notifications, unreadCount] = await Promise.all([
       Notification.find(filter)
@@ -59,8 +87,7 @@ export const getNotifications = async (req, res) => {
         .limit(100)
         .lean(),
       Notification.countDocuments({
-        center: req.user.center,
-        $or: [{ recipient: req.user._id }, { recipient: null }],
+        ...visibilityFilter(req.user),
         isRead: false,
       }),
     ]);
@@ -91,8 +118,7 @@ export const getNotificationById = async (req, res) => {
 
     const notification = await Notification.findOne({
       _id: req.params.id,
-      center: req.user.center,
-      $or: [{ recipient: req.user._id }, { recipient: null }],
+      ...visibilityFilter(req.user),
     })
       .populate("relatedStudent", "firstName lastName registrationNumber")
       .populate("relatedPayment", "amount paidAmount status dueDate");
@@ -129,8 +155,7 @@ export const markNotificationAsRead = async (req, res) => {
     const notification = await Notification.findOneAndUpdate(
       {
         _id: req.params.id,
-        center: req.user.center,
-        $or: [{ recipient: req.user._id }, { recipient: null }],
+        ...visibilityFilter(req.user),
       },
       {
         $set: {
@@ -166,8 +191,7 @@ export const markAllNotificationsAsRead = async (req, res) => {
   try {
     const result = await Notification.updateMany(
       {
-        center: req.user.center,
-        $or: [{ recipient: req.user._id }, { recipient: null }],
+        ...visibilityFilter(req.user),
         isRead: false,
       },
       {
@@ -203,8 +227,7 @@ export const deleteNotification = async (req, res) => {
 
     const notification = await Notification.findOneAndDelete({
       _id: req.params.id,
-      center: req.user.center,
-      $or: [{ recipient: req.user._id }, { recipient: null }],
+      ...visibilityFilter(req.user),
     });
 
     if (!notification) {

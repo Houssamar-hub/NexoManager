@@ -18,6 +18,20 @@
     color-scheme: light !important;
   }
 
+  /* Default readable colors for fields without explicit bg/text utilities */
+  input,
+  select,
+  textarea {
+    @apply bg-white text-slate-900;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-slate-400;
+  }
+
   ::selection {
     background-color: #E11D48;
     color: #ffffff;

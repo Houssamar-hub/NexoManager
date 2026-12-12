@@ -4,6 +4,8 @@ import PDFDocument from "pdfkit";
 import Student from "../models/Student.js";
 import Attendance from "../models/Attendance.js";
 import Payment from "../models/Payment.js";
+import { buildStudentFilter } from "../utils/studentFilter.js";
+import { applyPaymentStatusFilter, calculatePaymentStatus } from "../utils/paymentFilter.js";
 
 const STUDENT_STATUSES = ["active", "suspended", "left"];
 const ATTENDANCE_STATUSES = ["present", "absent", "late", "excused"];
@@ -74,21 +76,12 @@ const getDateRange = (query, field = "date") => {
 };
 
 const getStudentFilter = (query, center) => {
-  const filter = { center };
-
   if (query.status) {
     if (!STUDENT_STATUSES.includes(query.status)) {
       throw new Error("Statut étudiant invalide.");
     }
-
-    filter.status = query.status;
   }
-
-  if (query.schoolLevel) {
-    filter.schoolLevel = query.schoolLevel;
-  }
-
-  return filter;
+  return buildStudentFilter({ ...query, center });
 };
 
 const getAttendanceFilter = (query, center) => {
@@ -125,14 +118,7 @@ const getPaymentFilter = (query, center) => {
       throw new Error("Statut de paiement invalide.");
     }
 
-    if (query.status === "overdue") {
-      const now = new Date();
-
-      filter.dueDate = { $lt: now };
-      filter.$expr = { $lt: ["$paidAmount", "$amount"] };
-    } else {
-      filter.status = query.status;
-    }
+    applyPaymentStatusFilter(filter, query.status);
   }
 
   const dueDateRange = getDateRange(
@@ -172,16 +158,8 @@ const getStudents = (filter) =>
     .sort({ lastName: 1, firstName: 1 })
     .lean();
 
-const getPaymentStatus = (payment) => {
-  if (payment.paidAmount >= payment.amount) return "paid";
-  if (payment.paidAmount > 0) return "partial";
-
-  if (new Date(payment.dueDate) < new Date()) {
-    return "overdue";
-  }
-
-  return "pending";
-};
+const getPaymentStatus = (payment) =>
+  calculatePaymentStatus(payment.amount, payment.paidAmount, payment.dueDate);
 
 const formatDate = (value) => {
   if (!value) return "-";

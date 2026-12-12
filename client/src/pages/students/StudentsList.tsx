@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   Users,
@@ -22,13 +22,18 @@ import { Pagination } from "../../components/common/Pagination.tsx";
 import { LoadingSpinner } from "../../components/common/LoadingSpinner.tsx";
 import { EmptyState } from "../../components/common/EmptyState.tsx";
 import { formatDate, getStudentStatusBadge } from "../../utils/format.ts";
+import { useAuth } from "../../context/AuthContext.tsx";
 
 export const StudentsList: React.FC = () => {
+  const { user } = useAuth();
+  const canManage = user?.role === "admin" || user?.role === "manager";
   const [students, setStudents] = useState<Student[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [page, setPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string>("");
+  const requestRef = useRef<AbortController | null>(null);
 
   // Filters
   const [search, setSearch] = useState<string>("");
@@ -43,28 +48,37 @@ export const StudentsList: React.FC = () => {
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   const fetchStudents = useCallback(async () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     try {
       setLoading(true);
-      const params: any = { page, limit: 12 };
+      setLoadError("");
+      const params: Record<string, string | number> = { page, limit: 12 };
       if (search.trim()) params.search = search.trim();
       if (statusFilter) params.status = statusFilter;
       if (schoolLevelFilter.trim()) params.schoolLevel = schoolLevelFilter.trim();
 
-      const res = await api.get("/students", { params });
-      if (res.data.success) {
+      const res = await api.get("/students", { params, signal: controller.signal });
+      if (!res.data.success) throw new Error(res.data.message || "Chargement impossible");
+      if (!controller.signal.aborted && res.data.success) {
         setStudents(res.data.students || []);
         setTotal(res.data.total || 0);
         setTotalPages(res.data.totalPages || 1);
       }
     } catch (err) {
-      console.error("Failed to fetch students:", err);
+      if (!controller.signal.aborted) {
+        console.error("Failed to fetch students:", err);
+        setLoadError("Impossible de charger les élèves. Réessayez.");
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [page, search, statusFilter, schoolLevelFilter]);
 
   useEffect(() => {
     fetchStudents();
+    return () => requestRef.current?.abort();
   }, [fetchStudents]);
 
   const handleEdit = (student: Student) => {
@@ -97,6 +111,7 @@ export const StudentsList: React.FC = () => {
   const handleDownloadExcel = async () => {
     try {
       const response = await api.get("/reports/students/excel", {
+        params: { search: search.trim() || undefined, status: statusFilter || undefined, schoolLevel: schoolLevelFilter.trim() || undefined },
         responseType: "blob",
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -106,6 +121,7 @@ export const StudentsList: React.FC = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
+      window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Export Excel failed:", err);
     }
@@ -114,6 +130,7 @@ export const StudentsList: React.FC = () => {
   const handleDownloadPDF = async () => {
     try {
       const response = await api.get("/reports/students/pdf", {
+        params: { search: search.trim() || undefined, status: statusFilter || undefined, schoolLevel: schoolLevelFilter.trim() || undefined },
         responseType: "blob",
       });
       const url = window.URL.createObjectURL(new Blob([response.data]));
@@ -123,6 +140,7 @@ export const StudentsList: React.FC = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
+      window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Export PDF failed:", err);
     }
@@ -141,6 +159,7 @@ export const StudentsList: React.FC = () => {
           </p>
         </div>
 
+        {canManage && (
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
             onClick={handleDownloadExcel}
@@ -167,6 +186,7 @@ export const StudentsList: React.FC = () => {
             <span>+ Inscrire un élève</span>
           </button>
         </div>
+        )}
       </div>
 
       {/* Filter Bar */}
@@ -185,7 +205,7 @@ export const StudentsList: React.FC = () => {
           />
         </div>
 
-        <div className="flex items-center gap-3 w-full md:w-auto">
+        <div className="grid gap-3 w-full sm:flex sm:items-center md:w-auto">
           <select
             value={statusFilter}
             onChange={(e) => {
@@ -208,7 +228,7 @@ export const StudentsList: React.FC = () => {
               setPage(1);
             }}
             placeholder="Niveau scolaire..."
-            className="text-xs font-semibold rounded-2xl bg-slate-50 border border-slate-200 py-2 px-3 text-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-500 w-36"
+            className="text-xs font-semibold rounded-2xl bg-slate-50 border border-slate-200 py-2 px-3 text-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-500 w-full sm:w-36"
           />
         </div>
       </div>
@@ -236,17 +256,21 @@ export const StudentsList: React.FC = () => {
           <div className="py-20">
             <LoadingSpinner size="md" label="Chargement des élèves..." />
           </div>
+        ) : loadError ? (
+          <div className="p-6 text-sm text-rose-600" role="alert">
+            {loadError} <button type="button" className="font-bold underline" onClick={fetchStudents}>Réessayer</button>
+          </div>
         ) : students.length === 0 ? (
           <EmptyState
             title="Aucun élève trouvé"
             description="Aucun dossier d'élève ne correspond à vos critères de recherche."
-            action={{
+            action={canManage ? {
               label: "Inscrire un élève",
               onClick: () => {
                 setEditingStudent(null);
                 setFormModalOpen(true);
               },
-            }}
+            } : undefined}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -341,20 +365,24 @@ export const StudentsList: React.FC = () => {
                           >
                             <Eye className="w-4 h-4" />
                           </Link>
-                          <button
-                            onClick={() => handleEdit(student)}
-                            className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition"
-                            title="Modifier"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => setDeletingStudent(student)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition"
-                            title="Supprimer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {canManage && (
+                            <>
+                              <button
+                                onClick={() => handleEdit(student)}
+                                className="p-1.5 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition"
+                                title="Modifier"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => setDeletingStudent(student)}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition"
+                                title="Supprimer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>

@@ -31,8 +31,9 @@ services:
       PORT: 5000
       MONGODB_URI: mongodb://mongodb:27017/nexomanager
       MONGO_URI: mongodb://mongodb:27017/nexomanager
-      JWT_SECRET: production_super_secret_jwt_key_nexomanager_2026
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be configured}
       JWT_EXPIRES_IN: 7d
+      SUPER_ADMIN_USER_ID: ${SUPER_ADMIN_USER_ID:-}
       CLIENT_URL: http://localhost:80
       ALLOWED_ORIGINS: http://localhost,http://localhost:80,http://localhost:5173
     ports:

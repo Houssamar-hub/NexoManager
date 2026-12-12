@@ -9,6 +9,7 @@ interface PaymentFormModalProps {
   onClose: () => void;
   onSuccess: () => void;
   paymentToEdit?: PaymentRecord | null;
+  recordingPayment?: boolean;
 }
 
 export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
@@ -16,11 +17,13 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
   onClose,
   onSuccess,
   paymentToEdit,
+  recordingPayment = false,
 }) => {
   const [student, setStudent] = useState("");
   const [group, setGroup] = useState("");
   const [amount, setAmount] = useState<number | "">("");
   const [paidAmount, setPaidAmount] = useState<number | "">(0);
+  const [additionalAmount, setAdditionalAmount] = useState<number | "">("");
   const [dueDate, setDueDate] = useState(
     new Date(Date.now() + 15 * 86400000).toISOString().split("T")[0]
   );
@@ -38,13 +41,16 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !paymentToEdit) {
       Promise.all([
         api.get("/students?status=active&limit=150"),
         api.get("/groups?status=active"),
       ]).then(([sRes, gRes]) => {
         if (sRes.data.success) setStudentsList(sRes.data.students || []);
         if (gRes.data.success) setGroupsList(gRes.data.groups || []);
+      }).catch((err) => {
+        console.error("Failed to load payment form options:", err);
+        setError("Impossible de charger les élèves et les groupes. Réessayez.");
       });
     }
 
@@ -67,7 +73,9 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
           : ""
       );
       setPaymentDate(
-        paymentToEdit.paymentDate
+        recordingPayment
+          ? new Date().toISOString().split("T")[0]
+          : paymentToEdit.paymentDate
           ? new Date(paymentToEdit.paymentDate).toISOString().split("T")[0]
           : ""
       );
@@ -85,12 +93,20 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
       setPaymentMethod("cash");
       setDescription("");
     }
+    setAdditionalAmount("");
     setError(null);
-  }, [paymentToEdit, isOpen]);
+  }, [paymentToEdit, isOpen, recordingPayment]);
 
   const numAmount = typeof amount === "number" ? amount : 0;
   const numPaid = typeof paidAmount === "number" ? paidAmount : 0;
   const calculatedRemaining = Math.max(0, numAmount - numPaid);
+  const previousPaid = paymentToEdit?.paidAmount || 0;
+  const availableBalance = Math.max(0, Math.round((numAmount - previousPaid) * 100) / 100);
+
+  const changeAdditionalAmount = (value: number | "") => {
+    setAdditionalAmount(value);
+    setPaidAmount(Math.round((previousPaid + (value || 0)) * 100) / 100);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,18 +126,27 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
       setError("Le montant payé ne peut pas dépasser le montant total");
       return;
     }
+    if (recordingPayment && (!additionalAmount || additionalAmount > availableBalance)) {
+      setError("Le versement doit être supérieur à zéro et ne pas dépasser le solde restant");
+      return;
+    }
 
     setLoading(true);
 
-    const payload: any = {
-      amount: numAmount,
+    const payload: Record<string, string | number | undefined> = {
       paidAmount: numPaid,
-      dueDate,
       paymentDate,
       paymentMethod,
-      description: description.trim() || undefined,
     };
 
+    if (!recordingPayment) {
+      payload.amount = numAmount;
+      payload.dueDate = dueDate;
+      payload.description = description.trim() || undefined;
+    } else {
+      payload.expectedAmount = numAmount;
+      payload.expectedPaidAmount = previousPaid;
+    }
     if (!paymentToEdit) {
       payload.student = student;
       payload.group = group;
@@ -151,7 +176,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={paymentToEdit ? "Modifier le Paiement" : "Enregistrer un Paiement"}
+      title={recordingPayment ? "Enregistrer un règlement" : paymentToEdit ? "Modifier le Paiement" : "Enregistrer un Paiement"}
       subtitle="Facturation mensuelle, frais d'inscription ou versement partiel"
       maxWidth="lg"
     >
@@ -215,6 +240,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
               min="0.01"
               required
               value={amount}
+              disabled={recordingPayment}
               onChange={(e) =>
                 setAmount(e.target.value ? parseFloat(e.target.value) : "")
               }
@@ -225,7 +251,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
-              Montant Payé Immédiat (MAD)
+              {recordingPayment ? "Total payé après ce versement (MAD)" : paymentToEdit ? "Montant total déjà payé (MAD)" : "Montant Payé Immédiat (MAD)"}
             </label>
             <input
               type="number"
@@ -233,12 +259,43 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
               min="0"
               max={numAmount || undefined}
               value={paidAmount}
+              readOnly={recordingPayment}
               onChange={(e) =>
                 setPaidAmount(e.target.value ? parseFloat(e.target.value) : 0)
               }
               className="w-full rounded-xl border border-slate-300 py-2 px-3 text-sm font-bold text-emerald-600 bg-white focus:outline-none focus:border-blue-600"
             />
           </div>
+
+          {recordingPayment && (
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1">
+                Nouveau versement (MAD) *
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                max={availableBalance}
+                required
+                value={additionalAmount}
+                onChange={(e) => changeAdditionalAmount(e.target.value ? parseFloat(e.target.value) : "")}
+                className="w-full rounded-xl border border-slate-300 py-2 px-3 text-sm font-bold text-emerald-600 bg-white focus:outline-none focus:border-blue-600"
+              />
+            </div>
+          )}
+
+          {paymentToEdit && numPaid < numAmount && (
+            <div className="sm:col-span-2">
+              <button
+                type="button"
+                onClick={() => recordingPayment ? changeAdditionalAmount(availableBalance) : setPaidAmount(numAmount)}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-800"
+              >
+                Régler le solde complet
+              </button>
+            </div>
+          )}
 
           <div className="sm:col-span-2 pt-2 border-t border-slate-200 flex items-center justify-between text-xs font-semibold">
             <span className="text-slate-500">Reste à payer (Solde Dû) :</span>
@@ -261,6 +318,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
               type="date"
               required
               value={dueDate}
+              disabled={recordingPayment}
               onChange={(e) => setDueDate(e.target.value)}
               className="w-full rounded-xl border border-slate-300 py-2 px-3 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
             />
@@ -302,6 +360,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
           <input
             type="text"
             value={description}
+            disabled={recordingPayment}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Ex. Mensualité Octobre 2026, Frais de dossier..."
             className="w-full rounded-xl border border-slate-300 py-2 px-3 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
@@ -324,7 +383,7 @@ export const PaymentFormModal: React.FC<PaymentFormModalProps> = ({
             {loading && (
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
             )}
-            {paymentToEdit ? "Modifier le paiement" : "Enregistrer le paiement"}
+            {recordingPayment ? "Enregistrer le règlement" : paymentToEdit ? "Modifier le paiement" : "Enregistrer le paiement"}
           </button>
         </div>
       </form>

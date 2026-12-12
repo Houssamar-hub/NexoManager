@@ -42,8 +42,15 @@ import { KpiCard } from "../../components/common/KpiCard.tsx";
 import { LoadingSpinner } from "../../components/common/LoadingSpinner.tsx";
 import { Badge } from "../../components/common/Badge.tsx";
 import { formatCurrency, formatDate } from "../../utils/format.ts";
+import { useAuth } from "../../context/AuthContext.tsx";
+import { TeacherDashboard } from "./TeacherDashboard.tsx";
 
 export const Dashboard: React.FC = () => {
+  const { user } = useAuth();
+  return user?.role === "teacher" ? <TeacherDashboard /> : <AdminDashboard />;
+};
+
+const AdminDashboard: React.FC = () => {
   const [data, setData] = useState<DashboardData | null>(null);
   const [groups, setGroups] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -67,9 +74,10 @@ export const Dashboard: React.FC = () => {
         setData(dashRes.data.data);
       }
       if (groupsRes.data.success) {
-        setGroups(groupsRes.data.data || []);
-        if (groupsRes.data.data?.length > 0) {
-          setSelectedGroup(groupsRes.data.data[0]._id);
+        const fetchedGroups = groupsRes.data.groups || [];
+        setGroups(fetchedGroups);
+        if (fetchedGroups.length > 0) {
+          setSelectedGroup(fetchedGroups[0]._id);
         }
       }
     } catch (err: any) {
@@ -612,7 +620,7 @@ export const Dashboard: React.FC = () => {
                 </h3>
                 <p className="text-xs text-slate-400">Actions prioritaires à traiter</p>
               </div>
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
+              <span className="mx-1 w-2 h-2 rounded-full bg-rose-500 motion-safe:animate-ping" />
             </div>
 
             <div className="space-y-3">

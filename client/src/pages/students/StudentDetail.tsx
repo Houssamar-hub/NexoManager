@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useLocation } from "react-router-dom";
 import {
   ArrowLeft,
   User,
@@ -16,6 +16,10 @@ import {
 import api from "../../api/client.ts";
 import { LoadingSpinner } from "../../components/common/LoadingSpinner.tsx";
 import { StudentFormModal } from "./StudentFormModal.tsx";
+import { PaymentFormModal } from "../payments/PaymentFormModal.tsx";
+import { Pagination } from "../../components/common/Pagination.tsx";
+import { PaymentRecord } from "../../types/index.ts";
+import { useAuth } from "../../context/AuthContext.tsx";
 import {
   formatCurrency,
   formatDate,
@@ -26,11 +30,22 @@ import {
 export const StudentDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
+  const canManage = user?.role === "admin" || user?.role === "manager";
 
   const [student, setStudent] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [editModalOpen, setEditModalOpen] = useState<boolean>(false);
+  const [editingPayment, setEditingPayment] = useState<PaymentRecord | null>(null);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [paymentPage, setPaymentPage] = useState(1);
+  const [paymentTotal, setPaymentTotal] = useState(0);
+  const [paymentPages, setPaymentPages] = useState(1);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [paymentsError, setPaymentsError] = useState<string | null>(null);
+  const [paymentsRefresh, setPaymentsRefresh] = useState(0);
 
   const fetchStudentDetail = async () => {
     try {
@@ -50,7 +65,39 @@ export const StudentDetail: React.FC = () => {
 
   useEffect(() => {
     fetchStudentDetail();
+    setPaymentPage(1);
+    setPayments([]);
   }, [id]);
+
+  useEffect(() => {
+    if (!canManage || !id || !/^[a-f\d]{24}$/i.test(id)) return;
+    const controller = new AbortController();
+    setPaymentsLoading(true);
+    setPaymentsError(null);
+    api.get("/payments", {
+      params: { student: id, page: paymentPage, limit: 10 },
+      signal: controller.signal,
+    }).then((res) => {
+      if (!res.data.success) throw new Error("Chargement impossible");
+      setPayments(res.data.payments);
+      setPaymentTotal(res.data.total);
+      setPaymentPages(res.data.totalPages);
+    }).catch((err) => {
+      if (!controller.signal.aborted) {
+        console.error("Failed to load student payments:", err);
+        setPaymentsError("Impossible de charger l'historique des paiements.");
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setPaymentsLoading(false);
+    });
+    return () => controller.abort();
+  }, [id, canManage, paymentPage, paymentsRefresh]);
+
+  useEffect(() => {
+    if (!loading && student && location.hash === "#finances") {
+      document.getElementById("finances")?.scrollIntoView();
+    }
+  }, [loading, student, location.hash]);
 
   const handleDownloadCertificate = () => {
     const token = localStorage.getItem("nexomanager_token");
@@ -128,13 +175,15 @@ export const StudentDetail: React.FC = () => {
             <FileText className="w-4 h-4 text-rose-600" />
             <span>Attestation d'inscription (PDF)</span>
           </button>
-          <button
-            onClick={() => setEditModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition shadow-sm"
-          >
-            <Edit2 className="w-4 h-4" />
-            <span>Modifier l'élève</span>
-          </button>
+          {canManage && (
+            <button
+              onClick={() => setEditModalOpen(true)}
+              className="flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition shadow-sm"
+            >
+              <Edit2 className="w-4 h-4" />
+              <span>Modifier l'élève</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -332,7 +381,7 @@ export const StudentDetail: React.FC = () => {
           </div>
 
           {/* Payment History */}
-          <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
+          {canManage && <div id="finances" className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-blue-600" />
@@ -346,7 +395,19 @@ export const StudentDetail: React.FC = () => {
               </Link>
             </div>
 
-            {student.recentPayments?.length === 0 ? (
+            <p className="text-xs text-slate-500 mb-3">
+              Montants cumulés par facture ; seule la date de règlement enregistrée est disponible.
+            </p>
+            {paymentsLoading ? (
+              <LoadingSpinner size="sm" label="Chargement des paiements..." />
+            ) : paymentsError ? (
+              <p role="alert" className="text-xs text-rose-600 py-4">
+                {paymentsError}{" "}
+                <button type="button" className="font-semibold underline" onClick={() => setPaymentsRefresh((value) => value + 1)}>
+                  Réessayer
+                </button>
+              </p>
+            ) : payments.length === 0 ? (
               <p className="text-xs text-slate-400 py-4 text-center">
                 Aucun paiement enregistré pour cet élève.
               </p>
@@ -355,21 +416,30 @@ export const StudentDetail: React.FC = () => {
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-400 font-semibold">
+                      <th className="pb-2">Groupe</th>
                       <th className="pb-2">Échéance</th>
+                      <th className="pb-2">Date de règlement</th>
                       <th className="pb-2">Montant</th>
                       <th className="pb-2">Payé</th>
                       <th className="pb-2">Restant</th>
                       <th className="pb-2">Statut</th>
+                      <th className="pb-2">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {student.recentPayments?.map((p: any) => {
-                      const badge = getPaymentStatusBadge(p.status);
+                    {payments.map((p) => {
+                      const badge = getPaymentStatusBadge(p.effectiveStatus || p.status);
                       const remaining = Math.max(0, p.amount - p.paidAmount);
                       return (
                         <tr key={p._id} className="hover:bg-slate-50">
                           <td className="py-2.5 font-medium text-slate-800">
+                            {p.group?.name || "-"}
+                          </td>
+                          <td className="py-2.5 font-medium text-slate-800">
                             {formatDate(p.dueDate)}
+                          </td>
+                          <td className="py-2.5 text-slate-700">
+                            {p.paidAmount > 0 ? formatDate(p.paymentDate) : "-"}
                           </td>
                           <td className="py-2.5 text-slate-700">
                             {formatCurrency(p.amount)}
@@ -387,6 +457,17 @@ export const StudentDetail: React.FC = () => {
                               {badge.label}
                             </span>
                           </td>
+                          <td className="py-2.5">
+                            {remaining > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setEditingPayment(p)}
+                                className="font-semibold text-blue-600 hover:text-blue-800 whitespace-nowrap"
+                              >
+                                Enregistrer un règlement
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       );
                     })}
@@ -394,7 +475,10 @@ export const StudentDetail: React.FC = () => {
                 </table>
               </div>
             )}
-          </div>
+            {!paymentsLoading && !paymentsError && (
+              <Pagination currentPage={paymentPage} totalPages={paymentPages} totalItems={paymentTotal} itemsPerPage={10} onPageChange={setPaymentPage} />
+            )}
+          </div>}
         </div>
       </div>
 
@@ -405,6 +489,18 @@ export const StudentDetail: React.FC = () => {
         onSuccess={fetchStudentDetail}
         studentToEdit={student}
       />
+      {canManage && (
+        <PaymentFormModal
+          isOpen={!!editingPayment}
+          onClose={() => setEditingPayment(null)}
+          onSuccess={() => {
+            fetchStudentDetail();
+            setPaymentsRefresh((value) => value + 1);
+          }}
+          paymentToEdit={editingPayment}
+          recordingPayment
+        />
+      )}
     </div>
   );
 };

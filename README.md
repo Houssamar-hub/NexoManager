@@ -12,9 +12,12 @@ NexoManager est une plateforme SaaS multi-tenant professionnelle, robuste et sé
   - **Responsable Pédagogique (Manager)** : Gestion des inscriptions, des groupes, des relevés de présence et des encaissements.
   - **Professeur** : Consultation de ses groupes attribués et saisie des présences en temps réel.
 - **Gestion des Élèves & Dossiers** : Fiches détaillées, contacts des tuteurs légaux, niveaux scolaires, filtres dynamiques, pagination et protection contre les suppressions orphelines.
+- **Recherche & filtres** : Recherche rapide des élèves et groupes, recherche par nom complet ou matricule, filtres de niveau et de statut cohérents avec les exports.
 - **Gestion des Groupes & Plannings** : Attribution des professeurs, vérification de capacité maximale, validation d'horaires (`startTime < endTime`), et gestion de promotions.
 - **Gestion des Présences en Lot (Bulk Attendance)** : Feuille d'appel interactive par séance, gestion des statuts (*Présent*, *Absent*, *En retard*, *Excusé*) avec calcul automatique des taux d'assiduité.
 - **Gestion Financière & Suivi des Impayés** : Enregistrement des règlements (Espèces, Virement, Carte), gestion des acomptes/paiements partiels, détection dynamique des retards et alertes automatiques.
+- **Notifications d'impayés** : Une alerte par paiement non soldé est créée le lendemain de son échéance à 08h00 (heure de Casablanca), visible par les administrateurs et responsables. Si le serveur était arrêté, le contrôle est effectué à son redémarrage après 08h00. Les paiements doivent actuellement être créés manuellement : les factures mensuelles ne sont pas générées automatiquement.
+- **Profil financier de l'élève** : Depuis la liste des paiements, le nom de l'élève ouvre son profil avec toutes ses factures paginées et permet d'enregistrer un versement partiel ou le solde. Les montants sont cumulés par facture : le système ne conserve pas le détail individuel des anciens versements.
 - **Rapports & Exports Professionnels** :
   - Export Excel (.xlsx) stylisé des listes d'élèves et du grand livre financier (ExcelJS).
   - Génération de relevés et reçus PDF (PDFKit).
@@ -34,6 +37,8 @@ NexoManager est une plateforme SaaS multi-tenant professionnelle, robuste et sé
 - **Tâches Planifiées** : `node-cron` pour les alertes de retard et de relance
 
 ### Frontend
+- **Accueil public (`/`)** : le bouton « Voir la démo » ouvre une visite filmée de l’accueil et de l’espace administrateur, avec données fictives et musique originale, disponible en MP4 et WebM. Une session ouverte conserve son tableau de bord à la même adresse.
+- **Interface responsive** : sur téléphone, la recherche reste accessible sous la barre de navigation et le menu latéral s’ouvre avec le bouton de menu. Les tableaux larges défilent horizontalement dans leur section ; les formulaires en fenêtre modale défilent indépendamment.
 - **Framework** : React 18 avec TypeScript
 - **Bundler** : Vite 5 (avec découpage manuel des chunks en production : react-core, charts, icons)
 - **Routage** : React Router DOM 6 avec gardes d'authentification et de rôles
@@ -72,7 +77,19 @@ CORS_ORIGINS=http://localhost:5173,http://localhost:3000
 CLIENT_URL=http://localhost:5173
 ```
 
+Le backend refuse de démarrer sans `JWT_SECRET`. Utilisez une clé aléatoire
+confidentielle et distincte pour chaque environnement. Pour Docker Compose,
+définissez également `JWT_SECRET` dans l'environnement ou le fichier `.env`
+local avant le lancement ; ne commitez jamais cette valeur.
+
 ### 3. Initialisation des Données de Démonstration (Seeding)
+
+L’inscription publique est désactivée. Pour créer les comptes des centres, définissez
+`SUPER_ADMIN_USER_ID` côté serveur avec l’identifiant MongoDB du compte administrateur
+personnel du propriétaire (jamais un compte de démonstration), puis redémarrez
+l’API. Une fois connecté, ouvrez **Super administration**. Sans cet identifiant,
+aucun utilisateur ne peut provisionner de centre. Les comptes de démonstration
+ci-dessous sont réservés au développement et ne doivent pas être déployés en production.
 
 Pour alimenter la base avec un centre éducatif complet (élèves, groupes, présences passées, factures et notifications réelles) :
 
@@ -116,6 +133,14 @@ Le projet comprend une suite complète de tests unitaires et d'intégration couv
 npm test --prefix backend
 ```
 
+Pour inclure les tests de filtres MongoDB sans écrire dans la base, configurez
+`MONGO_FILTER_TEST_URI` avant de lancer les tests. Par exemple sous PowerShell :
+
+```powershell
+$env:MONGO_FILTER_TEST_URI = "mongodb://127.0.0.1:27017/nexomanager"
+npm test --prefix backend
+```
+
 ---
 
 ## 🐳 Déploiement Conteneurisé avec Docker
@@ -131,6 +156,25 @@ Services démarrés :
 - `mongodb` : Base de données MongoDB 7.0 (Port 27017)
 - `backend` : API REST Express 5 (Port 5000)
 - `client` : Application React servie par Nginx avec reverse-proxy API (Port 80)
+
+---
+
+## ☁️ Déploiement en Production (Render + nexomanager.app)
+
+Le fichier `render.yaml` (Render Blueprint) crée deux services :
+- `nexomanager-web` : site statique React servi sur `https://nexomanager.app` et `https://www.nexomanager.app`
+- `nexomanager-api` : API Express servie sur `https://api.nexomanager.app`
+
+Dans Render, choisissez **New > Blueprint**, sélectionnez ce dépôt, puis renseignez
+`MONGODB_ATLAS` (et `SUPER_ADMIN_USER_ID` si besoin). Autorisez l’accès réseau
+`0.0.0.0/0` dans MongoDB Atlas, car Render n’a pas d’IP fixe sur le plan gratuit.
+
+Chez le registraire du domaine, ajoutez les enregistrements DNS indiqués par Render
+pour chaque domaine personnalisé (`A` pour `nexomanager.app`, `CNAME` pour `www` et
+`api`). Render fournit automatiquement le certificat HTTPS, obligatoire pour `.app`.
+
+Sur le plan gratuit, l’API se met en veille après une période d’inactivité : la
+première requête peut prendre environ une minute.
 
 ---
 

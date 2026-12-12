@@ -13,6 +13,7 @@ import { Group } from "../../types/index.ts";
 
 export const ReportsPage: React.FC = () => {
   const [groups, setGroups] = useState<Group[]>([]);
+  const [groupsError, setGroupsError] = useState("");
 
   // Student report filters
   const [studentStatus, setStudentStatus] = useState<string>("");
@@ -31,8 +32,11 @@ export const ReportsPage: React.FC = () => {
   const [paymentEndDate, setPaymentEndDate] = useState<string>("");
 
   useEffect(() => {
-    api.get("/groups?status=active").then((res) => {
+    api.get("/groups").then((res) => {
       if (res.data.success) setGroups(res.data.groups || []);
+    }).catch((err) => {
+      console.error("Failed to load report groups:", err);
+      setGroupsError("Impossible de charger les groupes. Rechargez la page.");
     });
   }, []);
 
@@ -59,8 +63,9 @@ export const ReportsPage: React.FC = () => {
           Générez et téléchargez des rapports certifiés aux formats Microsoft Excel et Adobe PDF
         </p>
       </div>
+      {groupsError && <p className="text-sm text-rose-600" role="alert">{groupsError}</p>}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-6">
         {/* ================= 1. RAPPORTS ÉLÈVES ================= */}
         <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col justify-between">
           <div className="space-y-4">

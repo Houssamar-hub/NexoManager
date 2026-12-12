@@ -1,11 +1,10 @@
 import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import axios from "axios";
 import { UserPlus, AlertCircle } from "lucide-react";
-import { useAuth } from "../../context/AuthContext.tsx";
+import api from "../../api/client.ts";
 
-export const Register: React.FC = () => {
-  const { register } = useAuth();
-  const navigate = useNavigate();
+export const CreateCenter: React.FC = () => {
+  const [notice, setNotice] = useState("");
 
   const [fullName, setFullName] = useState("");
   const [centerName, setCenterName] = useState("");
@@ -18,6 +17,7 @@ export const Register: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice("");
 
     if (password.length < 8) {
       setError("Le mot de passe doit comporter au moins 8 caractères");
@@ -27,17 +27,18 @@ export const Register: React.FC = () => {
     setLoading(true);
 
     try {
-      await register({
+      await api.post("/auth/centers", {
         fullName,
         centerName,
         email,
         password,
         phone,
       });
-      navigate("/");
-    } catch (err: any) {
+      setNotice(`Centre « ${centerName} » créé. Le responsable peut se connecter.`);
+      setFullName(""); setCenterName(""); setEmail(""); setPassword(""); setPhone("");
+    } catch (err) {
       setError(
-        err.response?.data?.message ||
+        (axios.isAxiosError(err) && err.response?.data?.message) ||
           "Erreur lors de la création du compte. Vérifiez les données saisies."
       );
     } finally {
@@ -46,7 +47,7 @@ export const Register: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#EEF2F6] flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans">
+    <div className="mx-auto max-w-xl py-4">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
         {/* Brand Emblem */}
         <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-rose-50 border-2 border-rose-500 shadow-md mb-3">
@@ -56,7 +57,7 @@ export const Register: React.FC = () => {
           Inscrire un <span className="text-rose-600">Nouveau Centre</span>
         </h2>
         <p className="mt-1 text-xs font-semibold text-slate-400 uppercase tracking-widest">
-          Création de votre espace sécurisé NexoManager
+          Espace super administrateur
         </p>
       </div>
 
@@ -67,10 +68,11 @@ export const Register: React.FC = () => {
               Informations du Centre
             </h3>
             <p className="text-xs text-slate-400 mt-1">
-              Vous serez automatiquement configuré comme Administrateur du centre
+              Le responsable recevra un compte administrateur limité à ce centre.
             </p>
           </div>
 
+          {notice && <p role="status" className="mb-5 text-sm text-emerald-700">{notice}</p>}
           {error && (
             <div className="mb-5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -140,6 +142,7 @@ export const Register: React.FC = () => {
               </label>
               <input
                 type="password"
+                autoComplete="new-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -158,25 +161,14 @@ export const Register: React.FC = () => {
               ) : (
                 <UserPlus className="w-4 h-4" />
               )}
-              <span>Créer mon Centre & Espace</span>
+              <span>Créer le centre et son compte</span>
             </button>
           </form>
 
-          <div className="mt-6 pt-4 border-t border-slate-100 text-center">
-            <p className="text-xs text-slate-500">
-              Déjà inscrit ?{" "}
-              <Link
-                to="/login"
-                className="font-extrabold text-rose-600 hover:text-rose-700 hover:underline"
-              >
-                Se connecter
-              </Link>
-            </p>
-          </div>
         </div>
       </div>
     </div>
   );
 };
 
-export default Register;
+export default CreateCenter;

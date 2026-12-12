@@ -95,6 +95,7 @@ export const NotificationsPage: React.FC = () => {
           className="text-xs rounded-xl border border-slate-300 py-1.5 px-3 focus:outline-none"
         >
           <option value="">Toutes les catégories</option>
+          <option value="payment_due">Paiements à échéance</option>
           <option value="payment_overdue">Retards de paiement</option>
           <option value="absence">Absences signalées</option>
           <option value="general">Général</option>

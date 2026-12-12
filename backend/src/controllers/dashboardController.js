@@ -6,8 +6,8 @@ import Group from "../models/Group.js";
 import Attendance from "../models/Attendance.js";
 import Payment from "../models/Payment.js";
 import Notification from "../models/Notification.js";
-
-const TIME_ZONE = "Africa/Casablanca";
+import { calculatePaymentStatus } from "../utils/paymentFilter.js";
+import { getCasablancaDateParts, TIME_ZONE } from "../utils/casablancaDate.js";
 
 const ATTENDANCE_STATUSES = [
   "present",
@@ -15,25 +15,6 @@ const ATTENDANCE_STATUSES = [
   "late",
   "excused",
 ];
-
-const getDateParts = (date = new Date()) => {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-
-  const values = Object.fromEntries(
-    parts.map((part) => [part.type, part.value])
-  );
-
-  return {
-    year: Number(values.year),
-    month: Number(values.month),
-    day: Number(values.day),
-  };
-};
 
 const getTimeZoneOffset = (date) => {
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -138,21 +119,8 @@ const getMonthLabel = (year, month) => {
   );
 };
 
-const getPaymentStatus = (payment, now = new Date()) => {
-  if (payment.paidAmount >= payment.amount) {
-    return "paid";
-  }
-
-  if (payment.paidAmount > 0) {
-    return "partial";
-  }
-
-  if (new Date(payment.dueDate) < now) {
-    return "overdue";
-  }
-
-  return "pending";
-};
+const getPaymentStatus = (payment, now = new Date()) =>
+  calculatePaymentStatus(payment.amount, payment.paidAmount, payment.dueDate, now);
 
 const getDashboardStatistics = async (req, res) => {
   try {
@@ -166,7 +134,7 @@ const getDashboardStatistics = async (req, res) => {
     }
 
     const now = new Date();
-    const today = getDateParts(now);
+    const today = getCasablancaDateParts(now);
     const todayRange = getDayRange(today);
     const monthRange = getMonthRange(today);
 

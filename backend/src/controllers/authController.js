@@ -2,11 +2,12 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import Center from "../models/Center.js";
+import { isSuperAdmin } from "../middleware/authMiddleware.js";
 
 const generateToken = (userId) => {
   return jwt.sign(
     { id: userId },
-    process.env.JWT_SECRET || "nexomanager_default_secret_key",
+    process.env.JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
   );
 };
@@ -77,7 +78,6 @@ export const register = async (req, res) => {
         address: createdCenter.address,
         status: createdCenter.status,
       },
-      token: generateToken(user._id.toString()),
     });
   } catch (error) {
     if (createdCenter) {
@@ -122,8 +122,14 @@ export const login = async (req, res) => {
       });
     }
 
-    const center = await Center.findById(user.center);
-    if (center && center.status === "inactive") {
+    const center = user.center && await Center.findById(user.center);
+    if (!center) {
+      return res.status(403).json({
+        success: false,
+        message: "Centre associé introuvable.",
+      });
+    }
+    if (center.status === "inactive") {
       return res.status(403).json({
         success: false,
         message: "L'accès à ce centre a été suspendu.",
@@ -141,6 +147,7 @@ export const login = async (req, res) => {
         status: user.status,
         phone: user.phone,
         specialization: user.specialization,
+        isSuperAdmin: isSuperAdmin(user),
         center: user.center,
       },
       center: center
@@ -180,6 +187,7 @@ export const getMe = async (req, res) => {
         status: user.status,
         phone: user.phone,
         specialization: user.specialization,
+        isSuperAdmin: isSuperAdmin(user),
         center: user.center,
       },
       center: center

@@ -64,6 +64,11 @@ const paymentSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+
+    overdueNotificationSentAt: {
+      type: Date,
+      default: null,
+    },
   },
   { timestamps: true }
 );

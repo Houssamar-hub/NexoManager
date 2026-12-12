@@ -1,5 +1,5 @@
 import React from "react";
-import { Routes, Route, Navigate, Outlet } from "react-router-dom";
+import { Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.tsx";
 import { LoadingSpinner } from "../components/common/LoadingSpinner.tsx";
 
@@ -7,7 +7,8 @@ import { DashboardLayout } from "../layouts/DashboardLayout.tsx";
 
 // Pages
 import { Login } from "../pages/auth/Login.tsx";
-import { Register } from "../pages/auth/Register.tsx";
+import { Home } from "../pages/public/Home.tsx";
+import { CreateCenter } from "../pages/auth/CreateCenter.tsx";
 import { Dashboard } from "../pages/dashboard/Dashboard.tsx";
 import { StudentsList } from "../pages/students/StudentsList.tsx";
 import { StudentDetail } from "../pages/students/StudentDetail.tsx";
@@ -25,6 +26,7 @@ import { AccessDenied } from "../pages/misc/AccessDenied.tsx";
 // Protected Route wrapper
 const ProtectedRoute: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth();
+  const { pathname } = useLocation();
 
   if (isLoading) {
     return (
@@ -35,7 +37,7 @@ const ProtectedRoute: React.FC = () => {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    return pathname === "/" ? <Home /> : <Navigate to="/login" replace />;
   }
 
   return <Outlet />;
@@ -72,12 +74,13 @@ const PublicRoute: React.FC = () => {
 };
 
 export const AppRoutes: React.FC = () => {
+  const { user } = useAuth();
   return (
     <Routes>
       {/* Public Authentication routes */}
       <Route element={<PublicRoute />}>
         <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
+        <Route path="/register" element={<Navigate to="/login" replace />} />
       </Route>
 
       {/* Access Denied */}
@@ -94,6 +97,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="/attendance" element={<AttendanceManager />} />
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/settings" element={<CenterSettings />} />
+          <Route path="/super-admin/centers" element={user?.isSuperAdmin ? <CreateCenter /> : <Navigate to="/access-denied" replace />} />
 
           {/* Admin / Manager Only routes */}
           <Route element={<RoleRoute allowedRoles={["admin", "manager"]} />}>

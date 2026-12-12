@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   GraduationCap,
   UserPlus,
@@ -22,6 +22,8 @@ import { formatDate } from "../../utils/format.ts";
 export const TeachersList: React.FC = () => {
   const [teachers, setTeachers] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState("");
+  const requestRef = useRef<AbortController | null>(null);
   const [search, setSearch] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("");
 
@@ -31,25 +33,34 @@ export const TeachersList: React.FC = () => {
   const [isToggling, setIsToggling] = useState<boolean>(false);
 
   const fetchTeachers = useCallback(async () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     try {
       setLoading(true);
-      const params: any = {};
+      setLoadError("");
+      const params: Record<string, string> = {};
       if (search.trim()) params.search = search.trim();
       if (statusFilter) params.status = statusFilter;
 
-      const res = await api.get("/teachers", { params });
-      if (res.data.success) {
+      const res = await api.get("/teachers", { params, signal: controller.signal });
+      if (!res.data.success) throw new Error(res.data.message || "Chargement impossible");
+      if (!controller.signal.aborted) {
         setTeachers(res.data.teachers || []);
       }
     } catch (err) {
-      console.error("Failed to fetch teachers:", err);
+      if (!controller.signal.aborted) {
+        console.error("Failed to fetch teachers:", err);
+        setLoadError("Impossible de charger les professeurs. Réessayez.");
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [search, statusFilter]);
 
   useEffect(() => {
     fetchTeachers();
+    return () => requestRef.current?.abort();
   }, [fetchTeachers]);
 
   const handleToggleStatus = async () => {
@@ -128,6 +139,10 @@ export const TeachersList: React.FC = () => {
         <div className="py-16">
           <LoadingSpinner label="Chargement des enseignants..." />
         </div>
+      ) : loadError ? (
+        <div className="p-6 text-sm text-rose-600" role="alert">
+          {loadError} <button type="button" className="font-bold underline" onClick={fetchTeachers}>Réessayer</button>
+        </div>
       ) : teachers.length === 0 ? (
         <EmptyState
           title="Aucun professeur trouvé"
@@ -146,7 +161,7 @@ export const TeachersList: React.FC = () => {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {teachers.map((teacher) => {
             const isActive = teacher.status === "active";
 

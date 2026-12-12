@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { Link } from "react-router-dom";
 import {
   CreditCard,
   Plus,
@@ -37,12 +38,15 @@ export const PaymentsList: React.FC = () => {
   const [page, setPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState("");
+  const requestRef = useRef<AbortController | null>(null);
 
   // Statistics
   const [stats, setStats] = useState<any | null>(null);
 
   // Filters
   const [groups, setGroups] = useState<Group[]>([]);
+  const [groupsError, setGroupsError] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [groupFilter, setGroupFilter] = useState<string>("");
   const [startDate, setStartDate] = useState<string>("");
@@ -55,27 +59,39 @@ export const PaymentsList: React.FC = () => {
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
   useEffect(() => {
-    api.get("/groups?status=active").then((res) => {
+    api.get("/groups").then((res) => {
       if (res.data.success) setGroups(res.data.groups || []);
+    }).catch((err) => {
+      console.error("Failed to load payment groups:", err);
+      setGroupsError("Impossible de charger les groupes. Rechargez la page.");
     });
   }, []);
 
   const fetchPayments = useCallback(async () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     try {
       setLoading(true);
-      const params: any = { page, limit: 12 };
+      setLoadError("");
+      const params: Record<string, string | number> = { page, limit: 12 };
       if (statusFilter) params.status = statusFilter;
       if (groupFilter) params.group = groupFilter;
       if (startDate) params.startDate = startDate;
       if (endDate) params.endDate = endDate;
 
       const [paymentsRes, statsRes] = await Promise.all([
-        api.get("/payments", { params }),
+        api.get("/payments", { params, signal: controller.signal }),
         api.get("/payments/statistics", {
           params: { group: groupFilter || undefined },
+          signal: controller.signal,
         }),
       ]);
 
+      if (!paymentsRes.data.success || !statsRes.data.success) {
+        throw new Error("Chargement impossible");
+      }
+      if (controller.signal.aborted) return;
       if (paymentsRes.data.success) {
         setPayments(paymentsRes.data.payments || []);
         setTotal(paymentsRes.data.total || 0);
@@ -85,14 +101,18 @@ export const PaymentsList: React.FC = () => {
         setStats(statsRes.data.statistics);
       }
     } catch (err) {
-      console.error("Failed to load payments:", err);
+      if (!controller.signal.aborted) {
+        console.error("Failed to load payments:", err);
+        setLoadError("Impossible de charger les paiements. Réessayez.");
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [page, statusFilter, groupFilter, startDate, endDate]);
 
   useEffect(() => {
     fetchPayments();
+    return () => requestRef.current?.abort();
   }, [fetchPayments]);
 
   const handleDelete = async () => {
@@ -231,8 +251,8 @@ export const PaymentsList: React.FC = () => {
       </div>
 
       {/* 3 Top Financial KPI Cards (matches "Completed Payment, Awaiting Payment, Overdue" screenshot) */}
-      {stats && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      {stats && !loading && !loadError && (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-5">
           {/* 1. Completed Payment */}
           <div className="bg-white rounded-3xl border border-slate-100 p-6 shadow-sm flex items-center justify-between">
             <div>
@@ -307,6 +327,7 @@ export const PaymentsList: React.FC = () => {
       )}
 
       {/* Filter Bar */}
+      {groupsError && <p className="text-sm text-rose-600" role="alert">{groupsError}</p>}
       <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           <select
@@ -340,7 +361,7 @@ export const PaymentsList: React.FC = () => {
             ))}
           </select>
 
-          <div className="flex items-center gap-1 bg-slate-50 rounded-2xl border border-slate-200 px-3 py-1 text-xs">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] w-full sm:w-auto sm:flex items-center gap-1 bg-slate-50 rounded-2xl border border-slate-200 px-3 py-1 text-xs">
             <span className="text-[11px] text-slate-400 font-semibold">Du</span>
             <input
               type="date"
@@ -351,7 +372,7 @@ export const PaymentsList: React.FC = () => {
               }}
               className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none"
             />
-            <span className="text-[11px] text-slate-400 font-semibold ml-2">Au</span>
+            <span className="text-[11px] text-slate-400 font-semibold sm:ml-2">Au</span>
             <input
               type="date"
               value={endDate}
@@ -386,6 +407,10 @@ export const PaymentsList: React.FC = () => {
           <div className="py-20">
             <LoadingSpinner size="md" label="Chargement des transactions financières..." />
           </div>
+        ) : loadError ? (
+          <div className="p-6 text-sm text-rose-600" role="alert">
+            {loadError} <button type="button" className="font-bold underline" onClick={fetchPayments}>Réessayer</button>
+          </div>
         ) : payments.length === 0 ? (
           <EmptyState
             title="Aucune facture enregistrée"
@@ -416,15 +441,22 @@ export const PaymentsList: React.FC = () => {
               <tbody className="divide-y divide-slate-50">
                 {payments.map((p) => {
                   const remaining = Math.max(0, p.amount - p.paidAmount);
-                  const isPaid = p.status === "paid";
-                  const isOverdue = p.status === "overdue" || (new Date(p.dueDate) < new Date() && remaining > 0);
+                  const effectiveStatus = p.effectiveStatus || p.status;
+                  const statusBadge = getPaymentStatusBadge(effectiveStatus);
 
                   return (
                     <tr key={p._id} className="hover:bg-slate-50/70 transition">
                       <td className="py-3.5 px-6">
-                        <span className="font-bold text-slate-900 block">
-                          {p.student?.firstName} {p.student?.lastName}
-                        </span>
+                        {p.student?._id ? (
+                          <Link
+                            to={`/students/${p.student._id}#finances`}
+                            className="font-bold text-slate-900 block hover:text-blue-600 hover:underline"
+                          >
+                            {p.student.firstName} {p.student.lastName}
+                          </Link>
+                        ) : (
+                          <span className="font-bold text-slate-900 block">Élève indisponible</span>
+                        )}
                         <span className="text-[10px] text-slate-400 font-mono">
                           N° {p.student?.registrationNumber || "-"}
                         </span>
@@ -453,14 +485,14 @@ export const PaymentsList: React.FC = () => {
                       <td className="py-3.5 px-4 text-center">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                            isPaid
+                            effectiveStatus === "paid"
                               ? "bg-slate-900 text-white"
-                              : isOverdue
+                              : effectiveStatus === "overdue"
                               ? "bg-rose-50 text-rose-600"
                               : "bg-amber-50 text-amber-700"
                           }`}
                         >
-                          {isPaid ? "Réglé" : isOverdue ? "En retard" : "En attente"}
+                          {statusBadge.label}
                         </span>
                       </td>
 

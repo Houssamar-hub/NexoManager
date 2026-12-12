@@ -82,7 +82,14 @@ export const createGroup = async (req, res) => {
 
 export const getGroups = async (req, res) => {
   try {
-    const { status, subject, schoolLevel, teacher, search } = req.query;
+    const { status, subject, schoolLevel, teacher, search, limit } = req.query;
+
+    if (limit !== undefined && (!/^\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 100)) {
+      return res.status(400).json({
+        success: false,
+        message: "La limite doit être comprise entre 1 et 100",
+      });
+    }
 
     const filter = {
       center: req.user.center,
@@ -104,13 +111,9 @@ export const getGroups = async (req, res) => {
       filter.teacher = teacher;
     }
 
-    // If teacher role, only allow viewing their assigned groups or center groups
+    // Teachers can only see the groups assigned to them
     if (req.user.role === "teacher") {
-      // Teachers can see their own groups or all groups in read-only
-      // Let's filter to their own groups if requested
-      if (req.query.myGroups === "true") {
-        filter.teacher = req.user._id;
-      }
+      filter.teacher = req.user._id;
     }
 
     if (search && typeof search === "string" && search.trim()) {
@@ -125,11 +128,12 @@ export const getGroups = async (req, res) => {
       ];
     }
 
-    const groups = await Group.find(filter)
+    const query = Group.find(filter)
       .populate("teacher", "fullName email phone specialization status")
       .populate("students", "firstName lastName registrationNumber schoolLevel status")
-      .sort({ createdAt: -1 })
-      .lean();
+      .sort({ createdAt: -1 });
+    if (limit !== undefined) query.limit(Number(limit));
+    const groups = await query.lean();
 
     const formattedGroups = groups.map((g) => ({
       ...g,
@@ -161,10 +165,15 @@ export const getGroupById = async (req, res) => {
       });
     }
 
-    const group = await Group.findOne({
+    const groupQuery = {
       _id: req.params.id,
       center: req.user.center,
-    })
+    };
+    if (req.user.role === "teacher") {
+      groupQuery.teacher = req.user._id;
+    }
+
+    const group = await Group.findOne(groupQuery)
       .populate("teacher", "fullName email phone specialization status")
       .populate(
         "students",

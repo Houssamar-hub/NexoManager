@@ -9,13 +9,6 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (payload: {
-    fullName: string;
-    email: string;
-    password: string;
-    centerName: string;
-    phone?: string;
-  }) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
   updateCenterState: (center: Center) => void;
@@ -84,27 +77,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const register = async (payload: {
-    fullName: string;
-    email: string;
-    password: string;
-    centerName: string;
-    phone?: string;
-  }) => {
-    const res = await api.post("/auth/register", payload);
-    if (res.data.success) {
-      const { token: newToken, user: newUser, center: newCenter } = res.data;
-      setToken(newToken);
-      setUser(newUser);
-      setCenter(newCenter);
-      localStorage.setItem("nexomanager_token", newToken);
-      localStorage.setItem("nexomanager_user", JSON.stringify(newUser));
-      if (newCenter) {
-        localStorage.setItem("nexomanager_center", JSON.stringify(newCenter));
-      }
-    }
-  };
-
   const logout = () => {
     setToken(null);
     setUser(null);
@@ -128,7 +100,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !!token && !!user,
         isLoading,
         login,
-        register,
         logout,
         refreshUser,
         updateCenterState,
