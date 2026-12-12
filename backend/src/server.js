@@ -22,7 +22,7 @@ import paymentRoutes from "./routes/paymentRoutes.js";
 import dashboardRoutes from "./routes/dashboardRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import reportRoutes from "./routes/reportRoutes.js";
-import startNotificationScheduler from "./services/notificationScheduler.js";
+import startNotificationScheduler, { runNotificationScheduler } from "./services/notificationScheduler.js";
 
 const app = express();
 
@@ -89,6 +89,16 @@ app.use("/api/payments", paymentRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/reports", reportRoutes);
+
+// Daily trigger for serverless hosting (Vercel Cron sends "Bearer <CRON_SECRET>")
+app.get("/api/cron/overdue-notifications", async (req, res) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+    return res.status(401).json({ success: false, message: "Non autorisé" });
+  }
+  await runNotificationScheduler();
+  res.status(200).json({ success: true });
+});
 
 // 404 handler
 app.use((req, res) => {

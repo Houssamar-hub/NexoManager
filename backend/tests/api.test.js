@@ -134,6 +134,26 @@ describe("API Routing & Middleware", () => {
     assert.equal(res.json.success, false);
   });
 
+  it("rejects the cron trigger without the configured secret", async () => {
+    const previous = process.env.CRON_SECRET;
+    try {
+      delete process.env.CRON_SECRET;
+      let res = await makeRequest(`${baseUrl}/api/cron/overdue-notifications`, {
+        headers: { Authorization: "Bearer undefined" },
+      });
+      assert.equal(res.status, 401);
+
+      process.env.CRON_SECRET = "cron-test-secret";
+      res = await makeRequest(`${baseUrl}/api/cron/overdue-notifications`, {
+        headers: { Authorization: "Bearer wrong" },
+      });
+      assert.equal(res.status, 401);
+    } finally {
+      if (previous === undefined) delete process.env.CRON_SECRET;
+      else process.env.CRON_SECRET = previous;
+    }
+  });
+
   it("does not expose the former public registration endpoint", async () => {
     const res = await makeRequest(`${baseUrl}/api/auth/register`, {
       method: "POST",

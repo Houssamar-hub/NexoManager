@@ -159,22 +159,23 @@ Services démarrés :
 
 ---
 
-## ☁️ Déploiement en Production (Render + nexomanager.app)
+## ☁️ Déploiement en Production (Vercel + nexomanager.app)
 
-Le fichier `render.yaml` (Render Blueprint) crée deux services :
-- `nexomanager-web` : site statique React servi sur `https://nexomanager.app` et `https://www.nexomanager.app`
-- `nexomanager-api` : API Express servie sur `https://api.nexomanager.app`
+`vercel.json` publie le frontend React et l’API Express dans un seul projet Vercel :
+- `client/dist` est servi comme site statique (avec repli SPA sur `index.html`)
+- `api/index.mjs` exécute l’API Express comme fonction serverless pour `/api/*` et `/health`
+- Vercel Cron appelle chaque jour `/api/cron/overdue-notifications` à 08:00 UTC
+  (09:00 à Casablanca) pour générer les alertes d’impayés
 
-Dans Render, choisissez **New > Blueprint**, sélectionnez ce dépôt, puis renseignez
-`MONGODB_ATLAS` (et `SUPER_ADMIN_USER_ID` si besoin). Autorisez l’accès réseau
-`0.0.0.0/0` dans MongoDB Atlas, car Render n’a pas d’IP fixe sur le plan gratuit.
+Variables à définir dans Vercel : `NODE_ENV=production`, `MONGODB_ATLAS`,
+`JWT_SECRET`, `JWT_EXPIRES_IN`, `CORS_ORIGINS` (domaines publics séparés par des
+virgules), `CLIENT_URL`, `CRON_SECRET` et éventuellement `SUPER_ADMIN_USER_ID`.
+Laissez `VITE_API_URL` vide : le frontend appelle `/api` sur le même domaine.
 
-Chez le registraire du domaine, ajoutez les enregistrements DNS indiqués par Render
-pour chaque domaine personnalisé (`A` pour `nexomanager.app`, `CNAME` pour `www` et
-`api`). Render fournit automatiquement le certificat HTTPS, obligatoire pour `.app`.
-
-Sur le plan gratuit, l’API se met en veille après une période d’inactivité : la
-première requête peut prendre environ une minute.
+Dans MongoDB Atlas, autorisez l’accès réseau `0.0.0.0/0`, car les fonctions
+Vercel n’ont pas d’IP fixe. Chez le registraire, ajoutez les enregistrements DNS
+indiqués par Vercel (`A` pour `nexomanager.app`, `CNAME` pour `www`). Vercel
+fournit automatiquement le certificat HTTPS, obligatoire pour `.app`.
 
 ---
 
